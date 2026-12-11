@@ -6,6 +6,7 @@
 <a href="https://www.swift.org/"><img src="https://img.shields.io/badge/Swift-5.9%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift" /></a>
 <a href="https://github.com/nikitabobko/AeroSpace"><img src="https://img.shields.io/badge/AeroSpace-0.22-5A5A5A?style=flat-square" alt="AeroSpace" /></a>
 <a href="https://developer.apple.com/documentation/appkit"><img src="https://img.shields.io/badge/AppKit-Liquid%20Glass-0A84FF?style=flat-square" alt="AppKit" /></a>
+<a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow?style=flat-square" alt="MIT License" /></a>
 
 </div>
 
@@ -146,3 +147,7 @@ sends that command to the running copy, for scripts and other launchers:
 ```
 rifo refresh | next | prev | recent | move-next | move-prev | split-side-by-side | split-stacked
 ```
+
+## License
+
+[MIT](./LICENSE). Use it, change it, share it; keep the copyright notice.
