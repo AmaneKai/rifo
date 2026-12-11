@@ -1,0 +1,45 @@
+extension TabBar {
+    // Focus is read fresh because it may have changed outside rifo since the last refresh.
+    func step(_ command: Command) {
+        focused = AeroSpace.focusedWindowID()
+        guard let focusedID = focused else { return }
+        if !visibleWindows().contains(where: { $0.id == focusedID }) { reload() }
+        let tabs = visibleTabs()
+        guard let current = tabs.firstIndex(where: { $0.contains(focusedID) }) else { return }
+        if command.movesWindow {
+            move(focusedID, in: tabs, from: current, by: command.offset)
+        } else {
+            focusNeighbour(of: focusedID, in: tabs, from: current, by: command.offset)
+        }
+    }
+
+    func focusNeighbour(of focusedID: WindowID, in tabs: [Tab], from current: Int, by offset: Int) {
+        if let sibling = tabs[current].sibling(of: focusedID, offset: offset) {
+            focusWindow(sibling)
+            return
+        }
+        guard tabs.count > 1, let target = tabs.element(wrapping: current + offset),
+            let entryID = target.entryID(movingBy: offset)
+        else { return }
+        focusWindow(entryID)
+    }
+
+    func focusWindow(_ id: WindowID) {
+        AeroSpace.focus(id)
+        focused = id
+        lastFocused = id
+    }
+
+    // Moving never wraps: carrying a tab from the last slot to the first would jump the bar.
+    func move(_ focusedID: WindowID, in tabs: [Tab], from current: Int, by offset: Int) {
+        let tab = tabs[current]
+        if let sibling = tab.sibling(of: focusedID, offset: offset) {
+            AeroSpace.moveFocused(Direction.along(stacked: tab.isStacked, forward: offset > 0))
+            order.swap(focusedID, sibling)
+            return
+        }
+        let targetIndex = current + offset
+        guard tabs.indices.contains(targetIndex) else { return }
+        order.move(tab.ids, past: tabs[targetIndex].ids, forward: offset > 0)
+    }
+}
