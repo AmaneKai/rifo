@@ -1,7 +1,7 @@
 import Foundation
 
 enum Command: String, CaseIterable {
-    case refresh, next, prev
+    case refresh, next, prev, recent
     case moveNext = "move-next"
     case movePrev = "move-prev"
     case splitSideBySide = "split-side-by-side"
@@ -11,7 +11,7 @@ enum Command: String, CaseIterable {
         switch self {
         case .next, .moveNext: 1
         case .prev, .movePrev: -1
-        case .refresh, .splitSideBySide, .splitStacked: 0
+        case .refresh, .recent, .splitSideBySide, .splitStacked: 0
         }
     }
 

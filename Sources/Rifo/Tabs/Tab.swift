@@ -1,9 +1,24 @@
 struct Tab {
+    private static let splitSeparator = " │ "
+
     let members: [Window]
 
     var ids: [WindowID] { members.map(\.id) }
     var isSplit: Bool { members.count > 1 }
     var isStacked: Bool { members.first?.layout.isStacked ?? false }
+
+    var title: String { members.map(\.app).joined(separator: Self.splitSeparator) }
+
+    // The member a tab shows: the selected one, or its first when another tab is selected.
+    func shownMember(selectedID: WindowID?) -> Window? {
+        members.first { $0.id == selectedID } ?? members.first
+    }
+
+    // Clicking a tab focuses it; clicking the split that is already showing switches halves.
+    func clickTarget(selectedID: WindowID?) -> WindowID? {
+        guard let selectedID, contains(selectedID) else { return members.first?.id }
+        return sibling(of: selectedID, offset: 1) ?? members.first?.id
+    }
 
     func contains(_ id: WindowID) -> Bool {
         members.contains { $0.id == id }

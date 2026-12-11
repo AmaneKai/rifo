@@ -30,6 +30,26 @@ extension TabController {
         order.reorder(sorted.map(\.element.id))
     }
 
+    // One key per orientation does everything: outside a split it opens the picker; on a
+    // split of the other orientation it turns it; pressed again on its own split it undoes it.
+    func toggleSplit(_ command: Command) {
+        guard let layout = command.splitLayout else { return }
+        reload()
+        guard let focusedID = focused,
+            let split = visibleTabs().first(where: { $0.isSplit && $0.contains(focusedID) })
+        else {
+            openSplitPicker(layout)
+            return
+        }
+        if split.isStacked == layout.isStacked {
+            AeroSpace.flattenFocusedWorkspace()
+            AeroSpace.setLayout(.hAccordion, of: focusedID)
+        } else {
+            AeroSpace.setLayout(layout, of: focusedID)
+        }
+        reload()
+    }
+
     // AeroSpace's join-with only pairs tree neighbours and its tree order is hidden, so both
     // windows are first swapped to the front of a flattened tree to make them neighbours.
     func split(_ choice: SplitChoice) {

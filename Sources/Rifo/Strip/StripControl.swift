@@ -30,10 +30,11 @@ final class StripControl: NSSegmentedControl {
         selectedID = content?.selectedID
         segmentCount = tabs.count
         for (index, tab) in tabs.enumerated() {
-            setLabel(
-                tab.members.map(\.app).joined(separator: StripStyle.splitSeparator),
+            setLabel(tab.title, forSegment: index)
+            let shown = tab.shownMember(selectedID: selectedID)
+            setImage(
+                shown.flatMap { AppIcons.icon(for: $0.bundleID, size: StripStyle.iconSize) },
                 forSegment: index)
-            setImage(icon(for: shownMember(of: tab)), forSegment: index)
             setImageScaling(.scaleProportionallyDown, forSegment: index)
         }
         selectedSegment = tabs.firstIndex { tab in selectedID.map(tab.contains) ?? false } ?? -1
@@ -46,25 +47,10 @@ final class StripControl: NSSegmentedControl {
         return NSPoint(x: CGFloat(index) * tabWidth, y: isFlipped ? bounds.maxY : bounds.minY)
     }
 
-    // Clicking the tab of a split that is already showing switches to its other half.
     @objc private func segmentClicked() {
-        guard tabs.indices.contains(selectedSegment) else { return }
-        let tab = tabs[selectedSegment]
-        let showing = selectedID.flatMap { id in tab.contains(id) ? id : nil }
-        let target =
-            showing.flatMap { id in tab.sibling(of: id, offset: 1) } ?? tab.members.first?.id
-        guard let target else { return }
+        guard tabs.indices.contains(selectedSegment),
+            let target = tabs[selectedSegment].clickTarget(selectedID: selectedID)
+        else { return }
         onSelect?(target)
-    }
-
-    private func shownMember(of tab: Tab) -> Window? {
-        tab.members.first { $0.id == selectedID } ?? tab.members.first
-    }
-
-    private func icon(for window: Window?) -> NSImage? {
-        guard let window, let icon = AppIcons.icon(for: window.bundleID)?.copy() as? NSImage
-        else { return nil }
-        icon.size = NSSize(width: StripStyle.iconSize, height: StripStyle.iconSize)
-        return icon
     }
 }

@@ -1,9 +1,7 @@
 import AppKit
 
 extension TabController {
-    func openSplitPicker(_ command: Command) {
-        guard let layout = command.splitLayout else { return }
-        reload()
+    func openSplitPicker(_ layout: WindowLayout) {
         let tiled = visibleWindows().filter { $0.layout != .floating }
         guard let anchorID = focused, tiled.contains(where: { $0.id == anchorID }) else { return }
         let entries = tiled.filter { $0.id != anchorID }
@@ -39,9 +37,7 @@ extension TabController {
         item.keyEquivalentModifierMask = []
         item.target = self
         item.representedObject = choice
-        let icon = AppIcons.icon(for: entry.bundleID)?.copy() as? NSImage
-        icon?.size = NSSize(width: Config.pickerIconSize, height: Config.pickerIconSize)
-        item.image = icon
+        item.image = AppIcons.icon(for: entry.bundleID, size: Config.pickerIconSize)
         let showsTitle = !entry.title.isEmpty && entry.title != entry.app
         if #available(macOS 14.4, *), showsTitle {
             item.subtitle = entry.title.truncated(to: Config.maxSubtitleLength)

@@ -39,7 +39,15 @@ extension TabController {
     func focusWindow(_ id: WindowID) {
         AeroSpace.focus(id)
         focused = id
-        lastFocused = id
+        noteFocus(id)
+    }
+
+    // Back to the previous window, wherever it is: AeroSpace switches workspace or screen as
+    // needed, and pressing it again returns, like cmd+tab does for apps.
+    func focusRecent() {
+        reload()
+        guard let recentID, windows.contains(where: { $0.id == recentID }) else { return }
+        focusWindow(recentID)
     }
 
     // Moving never wraps: carrying a tab from the last slot to the first would jump the bar.

@@ -1,9 +1,10 @@
 import AppKit
 
-// One strip per screen, rebuilt whenever screens are added, removed or rearranged.
+// One tab bar per screen, rebuilt whenever screens are added, removed or rearranged.
 // Main thread only.
 final class TabStrip {
     var onSelect: ((WindowID) -> Void)?
+    // Keyed by AeroSpace's screen number, which counts NSScreen.screens from 1.
     private var panels: [Int: StripPanel] = [:]
     private var latest: [ScreenTabs] = []
     private var screenObserver: NSObjectProtocol?
@@ -35,7 +36,6 @@ final class TabStrip {
     private func rebuild() {
         panels.values.forEach { $0.orderOut(nil) }
         panels = [:]
-        // AeroSpace numbers screens from 1, in NSScreen.screens order.
         for (index, screen) in NSScreen.screens.enumerated() {
             let panel = StripPanel(screen: screen)
             panel.control.onSelect = { [weak self] id in self?.onSelect?(id) }

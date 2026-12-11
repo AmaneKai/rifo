@@ -8,6 +8,8 @@ final class TabController: NSObject {
     var windows: [Window] = []
     var focused: WindowID?
     var lastFocused: WindowID?
+    // The window focused before lastFocused, for alt+tab.
+    var recentID: WindowID?
     var raisedSplit: Set<WindowID> = []
     private var refreshPending = false
     private var events: AeroSpaceEvents?
@@ -29,7 +31,8 @@ final class TabController: NSObject {
         queue.async {
             switch command {
             case .refresh: self.reload()
-            case .splitSideBySide, .splitStacked: self.openSplitPicker(command)
+            case .recent: self.focusRecent()
+            case .splitSideBySide, .splitStacked: self.toggleSplit(command)
             default: self.step(command)
             }
             self.render()
@@ -53,9 +56,17 @@ final class TabController: NSObject {
         windows = AeroSpace.allWindows()
         focused = AeroSpace.focusedWindowID()
         order.sync(with: windows.map(\.id), insertingAfter: lastFocused)
-        if let focused { lastFocused = focused }
+        noteFocus(focused)
         alignSplitWithScreen()
         raiseFocusedSplit()
+    }
+
+    // Called only with settled focus: the brief focus changes raiseFocusedSplit makes are
+    // never read back, so they cannot pollute the history.
+    func noteFocus(_ id: WindowID?) {
+        guard let id, id != lastFocused else { return }
+        recentID = lastFocused
+        lastFocused = id
     }
 
     func render() {
