@@ -1,19 +1,19 @@
 import Foundation
 
-// Every call blocks on the aerospace CLI, so callers stay off the main thread.
+// Every call blocks until AeroSpace answers, so callers stay off the main thread.
 enum AeroSpace {
-    private static let executablePath = "/opt/homebrew/bin/aerospace"
-    private static let fieldSeparator: Character = "|"
-    // Free-text fields go last: they are the only ones that can contain the separator.
+    private static let requestTimeout: TimeInterval = 2
+    private static let connection = AeroSpaceSocket(receiveTimeout: requestTimeout)
+    // A tab, because unlike "|" it cannot appear in app names. Titles are free text and could
+    // hold one, so the title goes last, where extra separators stay part of it.
+    private static let fieldSeparator: Character = "\t"
     private static let windowFormat = [
-        "%{window-id}", "%{window-layout}", "%{workspace-is-focused}", "%{app-bundle-id}",
-        "%{app-name}",
+        "%{window-id}", "%{window-layout}", "%{workspace-is-focused}",
+        "%{workspace-is-visible}", "%{monitor-appkit-nsscreen-screens-id}", "%{app-bundle-id}",
+        "%{app-name}", "%{window-title}",
     ].joined(separator: String(fieldSeparator))
-    private static let titleFormat = ["%{window-id}", "%{window-title}"]
-        .joined(separator: String(fieldSeparator))
-
     private enum WindowField: Int, CaseIterable {
-        case id, layout, workspaceIsFocused, bundleID, app
+        case id, layout, workspaceIsFocused, workspaceIsVisible, screenNumber, bundleID, app, title
     }
 
     static func allWindows() -> [Window] {
@@ -28,22 +28,13 @@ enum AeroSpace {
         return id.isEmpty ? nil : id
     }
 
-    static func focusedWorkspaceTitles() -> [WindowID: String] {
-        let lines = output(["list-windows", "--workspace", "focused", "--format", titleFormat])
-            .split(separator: "\n")
-        var titles: [WindowID: String] = [:]
-        for line in lines {
-            let fields = line.split(
-                separator: fieldSeparator, maxSplits: 1,
-                omittingEmptySubsequences: false)
-            guard fields.count > 1, let id = fields.first, let title = fields.last else { continue }
-            titles[String(id)] = String(title)
-        }
-        return titles
-    }
-
     static func focus(_ id: WindowID) {
         run(["focus", "--window-id", id])
+    }
+
+    // Fails on the first or last monitor, so callers can fall back to wrapping.
+    static func focusMonitor(forward: Bool) -> Bool {
+        run(["focus-monitor", forward ? "next" : "prev"], failureExpected: true).succeeded
     }
 
     static func flattenFocusedWorkspace() {
@@ -71,26 +62,15 @@ enum AeroSpace {
     private static func run(_ arguments: [String], failureExpected: Bool = false)
         -> (succeeded: Bool, output: String)
     {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executablePath)
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch {
-            Log.error("cannot run \(executablePath): \(error.localizedDescription)")
+        guard let answer = connection.request(arguments) else {
+            Log.error("cannot reach AeroSpace for \(arguments.joined(separator: " "))")
             return (false, "")
         }
-        // Reading before waiting keeps a full pipe from blocking the child forever.
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let succeeded = process.terminationStatus == EXIT_SUCCESS
+        let succeeded = answer.exitCode == EXIT_SUCCESS
         if !succeeded, !failureExpected {
             Log.error("aerospace \(arguments.joined(separator: " ")) failed")
         }
-        return (succeeded, String(decoding: data, as: UTF8.self))
+        return (succeeded, answer.stdout)
     }
 
     private static func output(_ arguments: [String]) -> String {
@@ -105,14 +85,18 @@ enum AeroSpace {
             omittingEmptySubsequences: false
         ).map(String.init)
         guard fields.count == fieldCount else { return nil }
-        guard let layout = WindowLayout(rawValue: fields[WindowField.layout.rawValue]) else {
-            return nil
-        }
+        let field = { (name: WindowField) in fields[name.rawValue] }
+        guard let layout = WindowLayout(rawValue: field(.layout)),
+            let screenNumber = Int(field(.screenNumber))
+        else { return nil }
         return Window(
-            id: fields[WindowField.id.rawValue],
+            id: field(.id),
             layout: layout,
-            workspaceIsFocused: fields[WindowField.workspaceIsFocused.rawValue] == "true",
-            bundleID: fields[WindowField.bundleID.rawValue],
-            app: fields[WindowField.app.rawValue])
+            workspaceIsFocused: field(.workspaceIsFocused) == "true",
+            workspaceIsVisible: field(.workspaceIsVisible) == "true",
+            screenNumber: screenNumber,
+            bundleID: field(.bundleID),
+            app: field(.app),
+            title: field(.title))
     }
 }

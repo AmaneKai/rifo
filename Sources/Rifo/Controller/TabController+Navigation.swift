@@ -1,4 +1,4 @@
-extension TabBar {
+extension TabController {
     // Focus is read fresh because it may have changed outside rifo since the last refresh.
     func step(_ command: Command) {
         focused = AeroSpace.focusedWindowID()
@@ -18,10 +18,22 @@ extension TabBar {
             focusWindow(sibling)
             return
         }
+        if !tabs.indices.contains(current + offset), crossMonitor(by: offset) { return }
         guard tabs.count > 1, let target = tabs.element(wrapping: current + offset),
             let entryID = target.entryID(movingBy: offset)
         else { return }
         focusWindow(entryID)
+    }
+
+    // Like i3, focus leaves the screen at the workspace's edge and only wraps on the last
+    // screen. next/prev rather than left/right, so monitors stacked vertically are crossed too.
+    func crossMonitor(by offset: Int) -> Bool {
+        guard AeroSpace.focusMonitor(forward: offset > 0) else { return false }
+        reload()
+        let tabs = visibleTabs()
+        let entryTab = offset > 0 ? tabs.first : tabs.last
+        if let entryID = entryTab?.entryID(movingBy: offset) { focusWindow(entryID) }
+        return true
     }
 
     func focusWindow(_ id: WindowID) {

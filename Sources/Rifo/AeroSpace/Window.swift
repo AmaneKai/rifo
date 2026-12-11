@@ -30,6 +30,10 @@ struct Window {
     let id: WindowID
     let layout: WindowLayout
     let workspaceIsFocused: Bool
+    let workspaceIsVisible: Bool
+    // 1-based index into NSScreen.screens, as AeroSpace reports it.
+    let screenNumber: Int
     let bundleID: String
     let app: String
+    let title: String
 }

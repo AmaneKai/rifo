@@ -9,10 +9,10 @@ enum RifoApp {
 
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
-        let tabBar = TabBar()
-        tabBar.start()
-        let hotKeys = HotKeyCenter(bindings: HotKey.defaults) { tabBar.handle($0) }
+        let controller = TabController()
+        controller.start()
+        let hotKeys = HotKeyCenter(bindings: HotKey.defaults) { controller.handle($0) }
         hotKeys.register()
-        withExtendedLifetime((tabBar, hotKeys)) { app.run() }
+        withExtendedLifetime((controller, hotKeys)) { app.run() }
     }
 }

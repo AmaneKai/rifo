@@ -5,11 +5,6 @@ struct Tab {
     var isSplit: Bool { members.count > 1 }
     var isStacked: Bool { members.first?.layout.isStacked ?? false }
 
-    var title: String {
-        members.map { $0.app.truncated(to: Config.maxNameLength) }
-            .joined(separator: Config.splitTitleSeparator)
-    }
-
     func contains(_ id: WindowID) -> Bool {
         members.contains { $0.id == id }
     }

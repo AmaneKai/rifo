@@ -6,7 +6,7 @@ struct SplitChoice {
     let layout: WindowLayout
 }
 
-extension TabBar {
+extension TabController {
     // Split halves follow their on-screen position so h/l match what is visible. Positions are
     // only trusted while the split is focused: AeroSpace parks hidden windows in a corner.
     func alignSplitWithScreen() {
