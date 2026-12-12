@@ -33,6 +33,8 @@ struct Window: Equatable {
     let workspaceIsVisible: Bool
     // 1-based index into NSScreen.screens, as AeroSpace reports it.
     let screenNumber: Int
+    // AeroSpace's fullscreen, which covers the tab bar on purpose.
+    let isFullscreen: Bool
     let bundleID: String
     let app: String
     let title: String

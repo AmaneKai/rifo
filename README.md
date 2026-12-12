@@ -80,7 +80,9 @@ and an optional ergonomic set based on research, are in [Keymap](./docs/keymap.m
 - Entering a split briefly focuses its other half, to bring both halves to the front.
 - Keys and sizes are set in code. There is no config file yet.
 - Rifo is a plain program, not an app bundle. AeroSpace starts it at login.
-- The bar is 36 pt tall, and AeroSpace's top gap must match it by hand.
+- The bar is 36 pt tall, and AeroSpace's top gap must match it by hand. Rifo checks: when
+  windows cover a bar or leave desktop showing under it, it writes a warning saying what to
+  fix to `~/Library/Logs/rifo.log`.
 - Native macOS tabs (Finder, Terminal) appear as separate windows, as they do in AeroSpace.
 
 ## Tech Stack
@@ -92,7 +94,7 @@ and an optional ergonomic set based on research, are in [Keymap](./docs/keymap.m
 | **Window manager** | AeroSpace, over its Unix socket (protocol version 1) |
 | **Hotkeys** | Carbon `RegisterEventHotKey` |
 | **Window positions** | CoreGraphics `CGWindowListCopyWindowInfo` (no screen recording needed) |
-| **Tooling** | `swift build`, `swift format` (100-character lines) |
+| **Tooling** | `swift build`, Swift Testing, `swift format` (100-character lines) |
 
 ## Documentation Index
 
@@ -112,7 +114,8 @@ and an optional ergonomic set based on research, are in [Keymap](./docs/keymap.m
 | `Sources/Rifo/Strip/` | The tab bars: glass panel, system tabs, app icons, sizes |
 | `Sources/Rifo/System/` | Global hotkeys, window positions, logging |
 | `Sources/Rifo/Support/` | Small extensions |
-| `scripts/` | `install.sh`: build, install and restart |
+| `Tests/RifoTests/` | Bar size and fit checks (Swift Testing) |
+| `scripts/` | `install.sh`: build, install and restart; `test.sh`: run the tests |
 | `docs/` | Architecture and keymap |
 
 ## Quick Setup
@@ -123,6 +126,7 @@ Tools (`xcode-select --install`) and [AeroSpace](https://github.com/nikitabobko/
 ```bash
 scripts/install.sh               # build, install to ~/.local/bin/rifo and restart it
 swift build                      # debug build only
+scripts/test.sh                  # tests, also with only the Command Line Tools
 swift format lint -r Sources     # style check
 ```
 

@@ -9,11 +9,12 @@ enum AeroSpace {
     private static let fieldSeparator: Character = "\t"
     private static let windowFormat = [
         "%{window-id}", "%{window-layout}", "%{workspace-is-focused}",
-        "%{workspace-is-visible}", "%{monitor-appkit-nsscreen-screens-id}", "%{app-bundle-id}",
-        "%{app-name}", "%{window-title}",
+        "%{workspace-is-visible}", "%{monitor-appkit-nsscreen-screens-id}",
+        "%{window-is-fullscreen}", "%{app-bundle-id}", "%{app-name}", "%{window-title}",
     ].joined(separator: String(fieldSeparator))
     private enum WindowField: Int, CaseIterable {
-        case id, layout, workspaceIsFocused, workspaceIsVisible, screenNumber, bundleID, app, title
+        case id, layout, workspaceIsFocused, workspaceIsVisible, screenNumber, isFullscreen
+        case bundleID, app, title
     }
 
     static func allWindows() -> [Window] {
@@ -95,6 +96,7 @@ enum AeroSpace {
             workspaceIsFocused: field(.workspaceIsFocused) == "true",
             workspaceIsVisible: field(.workspaceIsVisible) == "true",
             screenNumber: screenNumber,
+            isFullscreen: field(.isFullscreen) == "true",
             bundleID: field(.bundleID),
             app: field(.app),
             title: field(.title))

@@ -85,10 +85,14 @@ final class TabController: NSObject {
     }
 
     func render() {
+        let visible = windows.filter(\.workspaceIsVisible)
+        let onScreen = Screen.windows()
         let screens = ScreenTabs.build(
-            order.arrange(windows.filter(\.workspaceIsVisible)), focusedID: focused,
-            frontToBack: Screen.windowOrder())
-        DispatchQueue.main.async { self.strip.show(screens) }
+            order.arrange(visible), focusedID: focused, frontToBack: onScreen.map(\.id))
+        DispatchQueue.main.async {
+            self.strip.show(screens)
+            self.strip.checkFit(of: visible, onScreen: onScreen)
+        }
     }
 
     func select(_ id: WindowID) {

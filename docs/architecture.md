@@ -97,6 +97,18 @@ Each `StripPanel` is:
 AeroSpace's top gap (`gaps.outer.top`) must equal `StripStyle.height` (36 pt), so windows start
 below the bar.
 
+**Checking the fit.** The two numbers are set apart, and AeroSpace can lay windows out for a
+screen that is no longer there for a while after a display change. So after each redraw
+`TabStrip.checkFit` compares the top of the tiled windows on each screen with the bottom of
+its bar (`Strip/BarFit.swift`). Floating windows and AeroSpace's fullscreen are left out. A
+misfit seen on two refreshes in a row is logged once, with what to fix, to
+`~/Library/Logs/rifo.log`; one alone is a relayout in progress.
+
+**The bar's own height.** Inside a glass view the tabs are laid out with constraints, and the
+segmented control's own 28 pt height would shrink the panel to 34 pt. The control gives up its
+vertical hugging so the panel keeps `StripStyle.height`. `Tests/RifoTests/StripPanelTests`
+builds a bar on every connected screen and fails if that height changes.
+
 ## Navigation
 
 - **Next and previous** (`Controller/TabController+Navigation.swift`): inside a split, the keys
