@@ -13,6 +13,10 @@ final class StripControl: NSSegmentedControl {
         segmentDistribution = .fillEqually
         trackingMode = .selectOne
         controlSize = .large
+        // Inside a glass view the control is laid out with constraints, and hugging its own
+        // 28 pt height would shrink the whole panel below StripStyle.height, leaving a band of
+        // desktop between the tab bar and the windows under it.
+        setContentHuggingPriority(.defaultLow, for: .vertical)
         target = self
         action = #selector(segmentClicked)
     }
