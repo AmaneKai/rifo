@@ -1,26 +1,27 @@
 import AppKit
 
 extension TabController {
-    func openSplitPicker(_ layout: WindowLayout) {
-        let tiled = visibleWindows().filter { $0.layout != .floating }
-        guard let anchorID = focused, tiled.contains(where: { $0.id == anchorID }) else { return }
-        let entries = tiled.filter { $0.id != anchorID }
+    func openSplitPicker(isStacked: Bool) {
+        let tabbed = tabWindows(on: focusedDisplay)
+        guard let anchorID = focused, tabbed.contains(where: { $0.id == anchorID }) else { return }
+        let entries = tabbed.filter { $0.id != anchorID }
         guard !entries.isEmpty else { return }
-        let heading = layout.isStacked ? "Split Stacked With" : "Split Side by Side With"
+        let heading = isStacked ? "Split Stacked With" : "Split Side by Side With"
+        // After the key press finishes: a menu tracks the mouse in a loop of its own.
         DispatchQueue.main.async {
-            self.showPicker(heading, entries, anchorID: anchorID, layout: layout)
+            self.showPicker(heading, entries, anchorID: anchorID, isStacked: isStacked)
         }
     }
 
     private func showPicker(
-        _ heading: String, _ entries: [Window], anchorID: WindowID,
-        layout: WindowLayout
+        _ heading: String, _ entries: [Window], anchorID: WindowID, isStacked: Bool
     ) {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(NSMenuItem.sectionHeader(title: heading))
         for (position, entry) in entries.enumerated() {
-            let choice = SplitChoice(anchorID: anchorID, partnerID: entry.id, layout: layout)
+            let choice = SplitChoice(
+                anchorID: anchorID, partnerID: entry.id, isStacked: isStacked)
             menu.addItem(pickerItem(entry, position: position, choice: choice))
         }
         present(menu, under: anchorID)
@@ -55,9 +56,6 @@ extension TabController {
 
     @objc private func pickedSplit(_ sender: NSMenuItem) {
         guard let choice = sender.representedObject as? SplitChoice else { return }
-        queue.async {
-            self.split(choice)
-            self.render()
-        }
+        split(choice)
     }
 }

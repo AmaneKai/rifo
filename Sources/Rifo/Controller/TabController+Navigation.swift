@@ -1,65 +1,100 @@
+import CoreGraphics
+import Foundation
+
 extension TabController {
-    // Focus is read fresh because it may have changed outside rifo since the last refresh.
+    // A floating window has no tab of its own, so the keys then start from the tab showing.
     func step(_ command: Command) {
-        focused = AeroSpace.focusedWindowID()
-        guard let focusedID = focused else { return }
-        if !visibleWindows().contains(where: { $0.id == focusedID }) { reload() }
         let tabs = visibleTabs()
-        guard let current = tabs.firstIndex(where: { $0.contains(focusedID) }) else { return }
+        guard let anchorID = currentTabWindow(in: tabs),
+            let current = tabs.firstIndex(where: { $0.contains(anchorID) })
+        else { return }
         if command.movesWindow {
-            move(focusedID, in: tabs, from: current, by: command.offset)
+            move(anchorID, in: tabs, from: current, by: command.offset)
         } else {
-            focusNeighbour(of: focusedID, in: tabs, from: current, by: command.offset)
+            focusNeighbour(of: anchorID, in: tabs, from: current, by: command.offset)
         }
     }
 
+    // Inside a split, first to its other half; at either end, on to the next screen with tabs,
+    // and only around when there is none.
     func focusNeighbour(of focusedID: WindowID, in tabs: [Tab], from current: Int, by offset: Int) {
+        guard tabs.indices.contains(current) else { return }
         if let sibling = tabs[current].sibling(of: focusedID, offset: offset) {
-            focusWindow(sibling)
-            return
+            return focusWindow(sibling)
         }
-        if !tabs.indices.contains(current + offset), crossMonitor(by: offset) { return }
+        if !tabs.indices.contains(current + offset), crossScreen(by: offset) { return }
         guard tabs.count > 1, let target = tabs.element(wrapping: current + offset),
             let entryID = target.entryID(movingBy: offset)
         else { return }
         focusWindow(entryID)
     }
 
-    // Like i3, focus leaves the screen at the workspace's edge and only wraps on the last
-    // screen. next/prev rather than left/right, so monitors stacked vertically are crossed too.
-    func crossMonitor(by offset: Int) -> Bool {
-        guard AeroSpace.focusMonitor(forward: offset > 0) else { return false }
-        reload()
+    // Like i3, focus leaves the screen at the edge of its tabs. Screens without tabs are
+    // passed over; false when there is no screen with tabs that way.
+    func crossScreen(by offset: Int) -> Bool {
+        let ordered = Display.ordered(displays)
+        guard offset != 0, let start = ordered.firstIndex(where: { $0.id == focusedDisplay })
+        else { return false }
+        for index in stride(from: start + offset, to: offset > 0 ? ordered.count : -1, by: offset) {
+            let tabs = Tab.group(tabWindows(on: ordered[index].id), splits: model.splits)
+            let entryTab = offset > 0 ? tabs.first : tabs.last
+            guard let entryID = entryTab?.entryID(movingBy: offset) else { continue }
+            focusWindow(entryID)
+            return true
+        }
+        return false
+    }
+
+    // ⌥, and ⌥.: the tab showing on the next screen that has tabs, wrapping around.
+    func focusScreen(by offset: Int) {
+        let ordered = Display.ordered(displays)
+        guard ordered.count > 1, offset != 0 else { return }
+        let start = ordered.firstIndex { $0.id == focusedDisplay } ?? 0
+        for step in 1..<ordered.count {
+            guard let display = ordered.element(wrapping: start + offset * step),
+                let shown = shownWindow(on: display.id)
+            else { continue }
+            return focusWindow(shown)
+        }
+    }
+
+    // ⌥1 … ⌥9.
+    func focusTab(at index: Int) {
         let tabs = visibleTabs()
-        let entryTab = offset > 0 ? tabs.first : tabs.last
-        if let entryID = entryTab?.entryID(movingBy: offset) { focusWindow(entryID) }
-        return true
+        guard tabs.indices.contains(index), let entryID = tabs[index].members.first?.id else {
+            return
+        }
+        focusWindow(entryID)
     }
 
-    func focusWindow(_ id: WindowID) {
-        AeroSpace.focus(id)
-        focused = id
-        noteFocus(id)
-    }
-
-    // Back to the previous window, wherever it is: AeroSpace switches workspace or screen as
-    // needed, and pressing it again returns, like cmd+tab does for apps.
+    // Back to the previous window, wherever it is; pressing it again returns, like cmd+tab
+    // does for apps.
     func focusRecent() {
-        reload()
-        guard let recentID, windows.contains(where: { $0.id == recentID }) else { return }
-        focusWindow(recentID)
+        guard let previous = focus.previous, windows.contains(previous) else { return }
+        focusWindow(previous)
     }
 
     // Moving never wraps: carrying a tab from the last slot to the first would jump the bar.
+    // Inside a split, the halves swap.
     func move(_ focusedID: WindowID, in tabs: [Tab], from current: Int, by offset: Int) {
+        guard tabs.indices.contains(current) else { return }
         let tab = tabs[current]
-        if let sibling = tab.sibling(of: focusedID, offset: offset) {
-            AeroSpace.moveFocused(Direction.along(stacked: tab.isStacked, forward: offset > 0))
-            order.swap(focusedID, sibling)
-            return
+        if tab.sibling(of: focusedID, offset: offset) != nil {
+            return model.swapSplitHalves(containing: focusedID)
         }
         let targetIndex = current + offset
         guard tabs.indices.contains(targetIndex) else { return }
-        order.move(tab.ids, past: tabs[targetIndex].ids, forward: offset > 0)
+        model.moveTab(tab.ids, past: tabs[targetIndex].ids, forward: offset > 0)
+    }
+
+    // The focused window when it is a tab here, otherwise the one showing in front.
+    func currentTabWindow(in tabs: [Tab]) -> WindowID? {
+        if let focused, tabs.contains(where: { $0.contains(focused) }) { return focused }
+        return shownWindow(on: focusedDisplay)
+    }
+
+    func shownWindow(on display: CGDirectDisplayID?) -> WindowID? {
+        let ids = Set(tabWindows(on: display).map(\.id))
+        return onScreen.first { ids.contains($0.id) }?.id
     }
 }

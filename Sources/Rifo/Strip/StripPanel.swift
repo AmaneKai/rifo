@@ -1,19 +1,21 @@
 import AppKit
 
 // A borderless, non-activating panel: clicking a tab must not take focus away from the
-// window being switched to, and AeroSpace does not tile windows that are not standard.
+// window being switched to, and rifo never makes a tab of a window that is not standard.
 final class StripPanel: NSPanel {
     let control = StripControl()
+    private let content: StripContent
     private let capsule: NSView
 
     init(screen: NSScreen) {
-        capsule = Self.makeCapsule(around: control)
+        content = StripContent(control: control)
+        capsule = Self.makeCapsule(around: content)
         super.init(
             contentRect: Self.frame(on: screen), styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false)
         // Part of the desktop rather than floating above it: macOS keeps it off the spaces of
         // native full-screen apps, and any window that covers the band, such as a full-screen
-        // video or AeroSpace's fullscreen without gaps, simply covers the strip too.
+        // video, simply covers the strip too.
         level = .normal
         collectionBehavior = [.stationary, .ignoresCycle]
         hidesOnDeactivate = false
@@ -38,10 +40,13 @@ final class StripPanel: NSPanel {
         frameRect
     }
 
-    func show(_ content: ScreenTabs?) {
-        control.show(content)
-        capsule.isHidden = content?.tabs.isEmpty ?? true
-        alphaValue = content?.isFocused == true ? 1 : StripStyle.unfocusedAlpha
+    // `mode` names a key mode that is on, such as resize, whose keys would otherwise take
+    // plain letters with no sign of it.
+    func show(_ tabs: ScreenTabs?, mode: String?) {
+        control.show(tabs)
+        content.showMode(mode)
+        capsule.isHidden = (tabs?.tabs.isEmpty ?? true) && mode == nil
+        alphaValue = tabs?.isFocused == true || mode != nil ? 1 : StripStyle.unfocusedAlpha
     }
 
     static func frame(on screen: NSScreen) -> NSRect {
@@ -52,13 +57,13 @@ final class StripPanel: NSPanel {
     }
 
     // Liquid Glass where the system has it, the older frosted material otherwise.
-    private static func makeCapsule(around control: NSView) -> NSView {
+    private static func makeCapsule(around content: NSView) -> NSView {
         let radius = (StripStyle.height - StripStyle.margin.height * 2) / 2
-        control.autoresizingMask = [.width, .height]
+        content.autoresizingMask = [.width, .height]
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
             glass.cornerRadius = radius
-            glass.contentView = control
+            glass.contentView = content
             return glass
         }
         let material = NSVisualEffectView()
@@ -68,8 +73,8 @@ final class StripPanel: NSPanel {
         material.wantsLayer = true
         material.layer?.cornerRadius = radius
         material.layer?.masksToBounds = true
-        control.frame = material.bounds
-        material.addSubview(control)
+        content.frame = material.bounds
+        material.addSubview(content)
         return material
     }
 }

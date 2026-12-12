@@ -1,0 +1,69 @@
+import CoreGraphics
+
+extension TabController {
+    // A tab stays on its screen until moved with a key. A window seen for the first time, or
+    // whose screen went away, joins the screen it is on, which macOS picks when a display goes.
+    func assignScreens() {
+        let liveDisplays = Set(displays.map(\.id))
+        for window in onScreen where windows.contains(window.id) {
+            if let display = model.screen(of: window.id), liveDisplays.contains(display) {
+                continue
+            }
+            model.place(window.id, on: Display.containing(window.frame, in: displays)?.id)
+        }
+    }
+
+    // A tab's screen is the one it was given; a floating window's is the one it is on.
+    func displayOf(_ id: WindowID) -> Display? {
+        if isTabbed(id), let display = displays.first(where: { $0.id == model.screen(of: id) }) {
+            return display
+        }
+        guard let frame = onScreen.first(where: { $0.id == id })?.frame else { return nil }
+        return Display.containing(frame, in: displays)
+    }
+
+    // Every present tab fills its screen's tab area: a split shares it, and a filled window
+    // takes it whole. Floating windows are left where they are, unless filled.
+    func applyLayout() {
+        for window in onScreen {
+            guard let target = target(for: window.id),
+                placement.needsMove(window.id, to: target, from: window.frame),
+                let entry = windows[window.id], !entry.window.isFullScreen
+            else { continue }
+            entry.window.setFrame(target)
+        }
+    }
+
+    // Every tab shares one frame and relies on z-order, so focusing one half of a split leaves
+    // the other half behind whatever was on top before. Focusing the other half first brings
+    // the whole split forward; raisedSplit stops the focus changes this causes from
+    // triggering it again.
+    func raiseFocusedSplit() {
+        guard let focusedID = focused, let split = model.split(containing: focusedID),
+            split.ids.allSatisfy(isPresent)
+        else {
+            raisedSplit = []
+            return
+        }
+        guard Set(split.ids) != raisedSplit else { return }
+        raisedSplit = Set(split.ids)
+        for id in split.ids where id != focusedID { windows[id]?.window.focus() }
+        windows[focusedID]?.window.focus()
+    }
+
+    private func target(for id: WindowID) -> CGRect? {
+        guard windows.contains(id), let display = displayOf(id) else { return nil }
+        let area = display.tileArea
+        if model.isFilled(id) { return area }
+        guard isTabbed(id) else { return nil }
+        guard let split = model.split(containing: id), isWhole(split, on: display.id) else {
+            return area
+        }
+        return split.frame(of: id, in: area)
+    }
+
+    // Both halves showing on the same screen; otherwise each fills the area on its own.
+    private func isWhole(_ split: Split, on display: CGDirectDisplayID) -> Bool {
+        split.ids.allSatisfy { isPresent($0) && model.screen(of: $0) == display }
+    }
+}

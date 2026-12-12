@@ -8,20 +8,17 @@ struct OnScreenWindow: Equatable {
     let frame: CGRect
 }
 
-// AeroSpace window ids are CoreGraphics window numbers, so the two can be matched directly.
-enum Screen {
+// The window server's list: cheap, covers every app at once, and needs no permission. It holds
+// exactly the windows on the current space that are not minimised and whose app is not
+// hidden, including windows covered by others.
+enum WindowServer {
     private static let normalWindowLayer = 0
 
-    static func windowOrigins() -> [WindowID: CGPoint] {
-        Dictionary(
-            windows().map { ($0.id, $0.frame.origin) }, uniquingKeysWith: { first, _ in first })
-    }
-
-    // Front to back. AeroSpace's accordion stacks a workspace's windows in one frame, so the
-    // frontmost of them is the one actually showing.
+    // Front to back. Every tab on a screen shares one frame, so the frontmost of them is the
+    // one actually showing.
     static func windows() -> [OnScreenWindow] {
         normalWindows().compactMap { info in
-            guard let number = info[kCGWindowNumber as String] as? Int,
+            guard let number = info[kCGWindowNumber as String] as? Int, number > 0,
                 let boundsInfo = info[kCGWindowBounds as String] as? NSDictionary,
                 let bounds = CGRect(dictionaryRepresentation: boundsInfo)
             else { return nil }

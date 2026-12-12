@@ -1,114 +1,217 @@
 import AppKit
 
-// AeroSpace calls run on `queue`; the strip is only touched on the main thread.
+// Puts TabModel's decisions on screen: follows the windows (WindowRegistry), lays them out,
+// keeps focus history and draws the bars. Every rule about tabs lives in the model; this
+// class only reads the world and acts on it. Main thread only, like the Accessibility
+// observers feeding it.
 final class TabController: NSObject {
-    let queue = DispatchQueue(label: "dev.rifo.tab-controller")
     let strip = TabStrip()
-    var order = TabOrder()
-    var windows: [Window] = []
-    var focused: WindowID?
-    var lastFocused: WindowID?
-    // The window focused before lastFocused, for alt+tab.
-    var recentID: WindowID?
+    let watcher = WindowWatcher()
+    let store = ModelStore(path: Config.statePath)
+    var windows = WindowRegistry()
+    var model = TabModel()
+    var focus = FocusHistory()
+    var placement = Placement()
+    var restore = RestoreWait()
+    var lastSaved: TabModel?
+    var displays: [Display] = []
+    // The window server's view, front to back: what is on the current space, and where.
+    var onScreen: [OnScreenWindow] = []
+    var focusedDisplay: CGDirectDisplayID?
+    // The split last brought forward as a whole; see raiseFocusedSplit.
     var raisedSplit: Set<WindowID> = []
+    var resizeMode = false {
+        didSet { onResizeMode?(resizeMode) }
+    }
+    // The hotkeys hold resize mode's letters only while it is on; wired in RifoApp.
+    var onResizeMode: ((Bool) -> Void)?
     private var refreshPending = false
-    // The latest focus an event reported since the last refresh.
-    private var reportedFocus: AeroSpaceEvents.FocusReport = .unchanged
-    private var events: AeroSpaceEvents?
+    private var observers: [NSObjectProtocol] = []
+
+    var focused: WindowID? { focus.current }
 
     func start() {
-        let center = DistributedNotificationCenter.default()
-        for command in Command.allCases {
-            center.addObserver(forName: command.notificationName, object: nil, queue: .main) {
-                [weak self] _ in self?.handle(command)
-            }
-        }
+        observeCommands()
+        observeScreens()
         strip.onSelect = { [weak self] id in self?.select(id) }
-        events = AeroSpaceEvents { [weak self] report in self?.scheduleRefresh(report) }
-        events?.start()
-        handle(.refresh)
+        watcher.onEvent = { [weak self] event in self?.handle(event) }
+        restoreModel()
+        watcher.start()
+        // The wait for remembered windows ends even if nothing else happens by then.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Config.restoreGrace) { [weak self] in
+            self?.refresh()
+        }
+        refresh()
     }
 
     func handle(_ command: Command) {
-        queue.async {
-            switch command {
-            case .refresh: self.reload()
-            case .recent: self.focusRecent()
-            case .splitSideBySide, .splitStacked: self.toggleSplit(command)
-            default: self.step(command)
-            }
-            self.render()
+        // A key is a fresh request: windows that refused their frame are asked again, in case
+        // what stopped them, such as another window manager, has gone.
+        placement = Placement()
+        refresh()
+        perform(command)
+        refresh()
+    }
+
+    // One action makes apps send a burst of events; they are folded into a single refresh.
+    func scheduleRefresh() {
+        guard !refreshPending else { return }
+        refreshPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + Config.refreshDelay) { [weak self] in
+            self?.refreshPending = false
+            self?.refresh()
         }
     }
 
-    // One key press emits several AeroSpace events; they are folded into a single refresh.
-    func scheduleRefresh(_ report: AeroSpaceEvents.FocusReport) {
-        queue.async {
-            if case .changed = report { self.reportedFocus = report }
-            guard !self.refreshPending else { return }
-            self.refreshPending = true
-            self.queue.asyncAfter(deadline: .now() + Config.refreshDelay) {
-                self.refreshPending = false
-                let report = self.reportedFocus
-                self.reportedFocus = .unchanged
-                self.reload(focus: report)
-                self.render()
-            }
-        }
-    }
-
-    // Without a report, as after rifo's own commands, focus is asked for.
-    func reload(focus report: AeroSpaceEvents.FocusReport? = nil) {
-        windows = AeroSpace.allWindows()
-        focused = currentFocus(report)
-        order.sync(with: windows.map(\.id), insertingAfter: lastFocused)
-        noteFocus(focused)
-        alignSplitWithScreen()
+    // Reads the world, brings the model in line with it, then acts and draws.
+    func refresh() {
+        let now = Date()
+        displays = Display.current(barHeight: StripStyle.height)
+        onScreen = WindowServer.windows()
+        let anchor = focus.last
+        focus.reported(currentFocusReport(), at: now, exists: windows.contains)
+        onScreen.filter { isTabbed($0.id) }.forEach { windows.refreshTitle(of: $0.id) }
+        assignScreens()
+        if restore.endIfDue(at: now) { model.keepOnly(where: windows.contains) }
+        model.undoSplits { isTabbed($0) || isAwaited($0) }
+        model.syncOrder(
+            with: tabbedIDs() + model.order.ids.filter(isAwaited), insertingAfter: anchor)
+        if let focused, let display = displayOf(focused) { focusedDisplay = display.id }
+        applyLayout()
         raiseFocusedSplit()
-    }
-
-    // Each AeroSpace request costs about 10 ms, and events already report every focus change.
-    private func currentFocus(_ report: AeroSpaceEvents.FocusReport?) -> WindowID? {
-        switch report {
-        case .changed(let id): return id
-        case .unchanged where windows.contains(where: { $0.id == focused }): return focused
-        default: return AeroSpace.focusedWindowID()
-        }
-    }
-
-    // Called only with settled focus: the brief focus changes raiseFocusedSplit makes are
-    // never read back, so they cannot pollute the history.
-    func noteFocus(_ id: WindowID?) {
-        guard let id, id != lastFocused else { return }
-        recentID = lastFocused
-        lastFocused = id
-    }
-
-    func render() {
-        let visible = windows.filter(\.workspaceIsVisible)
-        let onScreen = Screen.windows()
-        let screens = ScreenTabs.build(
-            order.arrange(visible), focusedID: focused, frontToBack: onScreen.map(\.id))
-        DispatchQueue.main.async {
-            self.strip.show(screens)
-            self.strip.checkFit(of: visible, onScreen: onScreen)
-        }
+        render()
+        saveModel()
     }
 
     func select(_ id: WindowID) {
-        queue.async {
-            AeroSpace.focus(id)
-            self.reload()
-            self.render()
+        focusWindow(id)
+        refresh()
+    }
+
+    func focusWindow(_ id: WindowID) {
+        windows[id]?.window.focus()
+        focus.requested(id, trustedUntil: Date() + Config.focusSettleTime)
+    }
+
+    // The focused screen's tabs, which the keys act on.
+    func visibleTabs() -> [Tab] {
+        Tab.group(tabWindows(on: focusedDisplay), splits: model.splits)
+    }
+
+    func tabWindows(on display: CGDirectDisplayID?) -> [Window] {
+        guard let display else { return [] }
+        return model.order.ids.compactMap { id in
+            guard model.screen(of: id) == display, isPresent(id) else { return nil }
+            return windows.tabWindow(id, screenNumber: 0)
         }
     }
 
-    // The focused workspace: what alt+h/l and the split picker act on.
-    func visibleWindows() -> [Window] {
-        order.arrange(windows.filter(\.workspaceIsFocused))
+    // On the current space, not minimised and its app not hidden.
+    func isPresent(_ id: WindowID) -> Bool {
+        onScreen.contains { $0.id == id }
     }
 
-    func visibleTabs() -> [Tab] {
-        Tab.group(visibleWindows())
+    func isTabbed(_ id: WindowID) -> Bool {
+        windows.contains(id) && !model.isFloating(id)
+    }
+
+    func isAwaited(_ id: WindowID) -> Bool {
+        restore.awaits(id, at: Date(), isFound: windows.contains(id))
+    }
+
+    private func perform(_ command: Command) {
+        if let index = command.tabIndex { return focusTab(at: index) }
+        if command.resizeChange != nil { return resizeFocused(command) }
+        if command.splitIsStacked != nil { return toggleSplit(command) }
+        switch command {
+        case .resize: resizeMode = true
+        case .resizeDone: resizeMode = false
+        case .scratchpad: toggleScratchpad()
+        case .moveToScratchpad: moveToScratchpad()
+        case .recent: focusRecent()
+        case .next, .prev, .moveNext, .movePrev: step(command)
+        case .newTerminal: openTerminal()
+        case .close: closeFocused()
+        case .toggleFloat: toggleFloat()
+        case .toggleZoom: toggleFill()
+        case .screenNext, .screenPrev: focusScreen(by: command.offset)
+        case .moveToScreenNext, .moveToScreenPrev: moveFocusedToScreen(by: command.offset)
+        default: break
+        }
+    }
+
+    private func handle(_ event: WindowWatcher.Event) {
+        switch event {
+        case .appeared(let window, let app):
+            adopt(window, of: app)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Config.newWindowDelay) {
+                [weak self] in self?.refresh()
+            }
+        case .gone(let id):
+            windows.remove(id)
+            model.forget(id)
+            focus.forget(id)
+            placement.forget(id)
+        case .changed:
+            break
+        }
+        scheduleRefresh()
+    }
+
+    private func adopt(_ window: AXWindow, of app: NSRunningApplication) {
+        windows.add(window, of: app)
+        // A remembered window keeps what it was, floating or not.
+        guard !restore.remembers(window.id) else { return }
+        let bundleID = app.bundleIdentifier ?? ""
+        model.adopt(
+            window.id,
+            floats: Config.floatingApps.contains(bundleID) || !window.isResizable)
+    }
+
+    private func render() {
+        let numbers = Dictionary(
+            displays.map { ($0.id, $0.number) }, uniquingKeysWith: { first, _ in first })
+        let tabWindows = model.order.ids.compactMap { id -> Window? in
+            guard isPresent(id), let display = model.screen(of: id),
+                let number = numbers[display]
+            else { return nil }
+            return windows.tabWindow(id, screenNumber: number)
+        }
+        let screens = ScreenTabs.build(
+            tabWindows, splits: model.splits, focusedID: focused,
+            focusedScreen: focusedDisplay.flatMap { numbers[$0] },
+            frontToBack: onScreen.map(\.id))
+        strip.show(screens, mode: resizeMode ? Config.resizeModeLabel : nil)
+    }
+
+    private func currentFocusReport() -> WindowID? {
+        AX.focusedWindow().flatMap(AX.windowID).flatMap { windows.contains($0) ? $0 : nil }
+    }
+
+    // Oldest window first, so windows found together keep the order they opened in.
+    private func tabbedIDs() -> [WindowID] {
+        windows.ids.filter(isTabbed).sorted { (Int($0) ?? 0) < (Int($1) ?? 0) }
+    }
+
+    private func observeCommands() {
+        let center = DistributedNotificationCenter.default()
+        for command in Command.allCases {
+            let observer = center.addObserver(
+                forName: command.notificationName, object: nil, queue: .main
+            ) { [weak self] _ in self?.handle(command) }
+            observers.append(observer)
+        }
+    }
+
+    // A display change asks every window for its new frame afresh.
+    private func observeScreens() {
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.placement = Placement()
+            self?.scheduleRefresh()
+        }
+        observers.append(observer)
     }
 }

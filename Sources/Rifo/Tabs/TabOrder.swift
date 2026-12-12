@@ -1,8 +1,15 @@
-// AeroSpace does not expose its tree order, so the order of the tabs is kept here.
-struct TabOrder {
-    private(set) var ids: [WindowID] = []
+// The order of the tabs, across all screens: each bar shows its own screen's share of it.
+// Never holds an id twice.
+struct TabOrder: Equatable, Codable {
+    private(set) var ids: [WindowID]
 
-    // New windows go right after the anchor, the window that was focused before they opened.
+    init(ids: [WindowID] = []) {
+        var seen = Set<WindowID>()
+        self.ids = ids.filter { seen.insert($0).inserted }
+    }
+
+    // Drops ids no longer live, and adds new ones right after the anchor, the window that was
+    // focused before they opened, each new one after the one before it.
     mutating func sync(with liveIDs: [WindowID], insertingAfter anchor: WindowID?) {
         let live = Set(liveIDs)
         ids.removeAll { !live.contains($0) }
@@ -13,12 +20,10 @@ struct TabOrder {
         }
     }
 
-    func arrange(_ windows: [Window]) -> [Window] {
-        let byID = Dictionary(windows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return ids.compactMap { byID[$0] }
-    }
-
+    // Moves a tab's ids past the target tab's, after it when `forward`, else before it. A
+    // target no longer in the order puts them at the end.
     mutating func move(_ movingIDs: [WindowID], past targetIDs: [WindowID], forward: Bool) {
+        guard !movingIDs.isEmpty else { return }
         ids.removeAll { movingIDs.contains($0) }
         let insertionIndex =
             forward
@@ -31,21 +36,8 @@ struct TabOrder {
         ids.insert(contentsOf: movingIDs, at: insertionIndex)
     }
 
-    mutating func swap(_ firstID: WindowID, _ secondID: WindowID) {
-        guard let firstIndex = ids.firstIndex(of: firstID),
-            let secondIndex = ids.firstIndex(of: secondID)
-        else { return }
-        ids.swapAt(firstIndex, secondIndex)
-    }
-
-    // Puts the given windows into the positions they already occupy, in the new order.
-    mutating func reorder(_ sortedIDs: [WindowID]) {
-        let slots = sortedIDs.compactMap { ids.firstIndex(of: $0) }.sorted()
-        guard slots.count == sortedIDs.count else { return }
-        for (slot, id) in zip(slots, sortedIDs) { ids[slot] = id }
-    }
-
-    private mutating func insert(_ id: WindowID, after anchor: WindowID?) {
+    mutating func insert(_ id: WindowID, after anchor: WindowID?) {
+        ids.removeAll { $0 == id }
         guard let anchor, let anchorIndex = ids.firstIndex(of: anchor) else {
             ids.append(id)
             return

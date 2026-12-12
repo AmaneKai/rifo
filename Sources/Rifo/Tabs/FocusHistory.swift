@@ -1,0 +1,48 @@
+import Foundation
+
+// Which window has focus, which had it before, for ⌥Tab, and a window rifo has just focused.
+// Apps take a moment to come forward, and until then macOS still reports the old focus, which
+// would flick the bar back for a frame; a window rifo focused is trusted until `until`.
+struct FocusHistory {
+    private struct Request {
+        let id: WindowID
+        let until: Date
+    }
+
+    private(set) var current: WindowID?
+    // The last window to hold focus, which stays when focus goes to no window at all.
+    private(set) var last: WindowID?
+    // The window focused before `last`: where ⌥Tab goes.
+    private(set) var previous: WindowID?
+    private var request: Request?
+
+    mutating func requested(_ id: WindowID, trustedUntil until: Date) {
+        request = Request(id: id, until: until)
+        settle(on: id)
+    }
+
+    // What macOS reports now. `exists` says whether a window is still there.
+    mutating func reported(_ id: WindowID?, at now: Date, exists: (WindowID) -> Bool) {
+        if let request, id != request.id, now < request.until, exists(request.id) {
+            current = request.id
+            return
+        }
+        request = nil
+        settle(on: id)
+    }
+
+    // A window that closed can no longer be gone back to.
+    mutating func forget(_ id: WindowID) {
+        if current == id { current = nil }
+        if last == id { last = nil }
+        if previous == id { previous = nil }
+        if request?.id == id { request = nil }
+    }
+
+    private mutating func settle(on id: WindowID?) {
+        current = id
+        guard let id, id != last else { return }
+        previous = last
+        last = id
+    }
+}

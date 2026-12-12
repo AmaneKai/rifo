@@ -5,26 +5,32 @@ Option (⌥).
 
 ## Default keys
 
-| Keys | Action | Owner |
-| --- | --- | --- |
-| `⌥H` / `⌥L` | Previous / next tab; at either end, on to the next screen | rifo |
-| `⌥⇧H` / `⌥⇧L` | Move the tab left / right | rifo |
-| `⌥Tab` | Back to the last window, on any workspace or screen; again to return | rifo |
-| `⌥⇧B` / `⌥⇧V` | Split side by side / stacked (pick the window); on a split, turn it or undo it | rifo |
-| `⌥J` / `⌥K` | Focus down / up inside a split | AeroSpace |
-| `⌥,` / `⌥.` | Previous / next screen | AeroSpace |
-| `⌥⇧,` / `⌥⇧.` | Move the workspace to the previous / next screen | AeroSpace |
-| `⌥1` … `⌥0` / `⌥⇧1` … `⌥⇧0` | Workspace 1–10 / move the window there | AeroSpace |
-| `⌥⇧F` | Undo splits (back to tabs) | AeroSpace |
-| `⌥Enter` / `⌥Q` / `⌥M` | New terminal / close / fullscreen | AeroSpace |
-| `⌥R` | Resize mode (`H` `J` `K` `L`, `Esc` to leave) | AeroSpace |
+| Keys | Action |
+| --- | --- |
+| `⌥H` / `⌥L` | Previous / next tab; at either end, on to the next screen |
+| `⌥⇧H` / `⌥⇧L` | Move the tab left / right; in a split, swap its halves |
+| `⌥1` … `⌥9` | Tab 1–9 on this screen |
+| `⌥Tab` | Back to the last window, on any screen; again to return |
+| `⌥⇧B` / `⌥⇧V` | Split side by side / stacked (pick the window); on a split, turn it or undo it |
+| `⌥R` | Resize mode, shown as **Resize** in the tab bar: `H` `L` narrower / wider, `K` `J` shorter / taller, `Enter` or `Esc` to leave. Moves a split's divider, or a floating window's edge |
+| `⌥⇧Space` | Float the window, or put it back into the tabs |
+| `⌥⇧-` | Send the window to the scratchpad: it floats and hides in the Dock |
+| `⌥-` | Show a scratchpad window in the middle of the screen, or hide it again; with several, each press shows the next |
+| `⌥M` | Fill the area below the tab bar, over everything else; again to undo |
+| `⌥,` / `⌥.` | Previous / next screen |
+| `⌥⇧,` / `⌥⇧.` | Move the tab to the previous / next screen |
+| `⌥Enter` | New Ghostty window |
+| `⌥Q` | Close the window |
+
+There are no workspaces: macOS's own spaces, and its full screen, work as usual.
 
 ## An ergonomic alternative
 
 A second set, designed from ergonomics research, is below. It moves the busiest actions onto
 the strongest fingers, but it changes most of the i3 keys, so it is not the default. Using it
-means changing `HotKey.defaults` in `Sources/Rifo/System/HotKeys.swift` and the AeroSpace
-bindings to match.
+means changing `HotKey.defaults` in `Sources/Rifo/System/HotKeys.swift`. It was designed when
+AeroSpace still provided workspaces; rifo has none now, so its workspace keys would go to
+tabs 1–9 instead.
 
 ### Cheat sheet
 

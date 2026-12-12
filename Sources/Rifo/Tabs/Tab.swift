@@ -2,10 +2,10 @@ struct Tab: Equatable {
     private static let splitSeparator = " │ "
 
     let members: [Window]
+    var isStacked = false
 
     var ids: [WindowID] { members.map(\.id) }
     var isSplit: Bool { members.count > 1 }
-    var isStacked: Bool { members.first?.layout.isStacked ?? false }
 
     var title: String { members.map(\.app).joined(separator: Self.splitSeparator) }
 
@@ -36,17 +36,25 @@ struct Tab: Equatable {
         offset >= 0 ? members.first?.id : members.last?.id
     }
 
-    // All tiled windows form one tab: splits are made one per workspace, and AeroSpace does
-    // not report which container a window belongs to.
-    static func group(_ windows: [Window]) -> [Tab] {
-        let splitMembers = windows.filter(\.layout.isTiles)
+    // Windows in their tab order become one tab each, except that a split's halves share
+    // one, in the split's own order, at the place of whichever half comes first. A split
+    // missing a half, such as a minimised one, shows the other half as a tab of its own.
+    static func group(_ windows: [Window], splits: [Split]) -> [Tab] {
+        let present = Dictionary(
+            windows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var placed = Set<WindowID>()
         var tabs: [Tab] = []
-        for window in windows {
-            guard window.layout.isTiles else {
-                tabs.append(Tab(members: [window]))
-                continue
+        for window in windows where !placed.contains(window.id) {
+            if let split = splits.first(where: { $0.contains(window.id) }) {
+                let members = split.ids.compactMap { present[$0] }
+                if members.count > 1 {
+                    tabs.append(Tab(members: members, isStacked: split.isStacked))
+                    placed.formUnion(members.map(\.id))
+                    continue
+                }
             }
-            if window.id == splitMembers.first?.id { tabs.append(Tab(members: splitMembers)) }
+            tabs.append(Tab(members: [window]))
+            placed.insert(window.id)
         }
         return tabs
     }

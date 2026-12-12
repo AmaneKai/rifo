@@ -2,90 +2,155 @@
 
 How rifo works, part by part. For the keys, see [Keymap](./keymap.md).
 
+Rifo is a small window manager of its own: it finds every window through the macOS
+Accessibility API, lays the tabbed ones out under a tab bar on each screen, and leaves floating
+ones alone. It needs no other window manager.
+
 ## Threads
 
-| Thread | Runs | Why |
-| :----- | :--- | :-- |
-| Main | The tab bars, hotkeys, clicks, the split picker | AppKit only works on the main thread |
-| Controller queue (`TabController.queue`) | Every AeroSpace command and all tab state | Calls block until AeroSpace answers; one serial queue keeps state consistent |
-| Event thread (`AeroSpaceEvents`) | Reading AeroSpace's event stream | The stream blocks forever between events |
+Everything runs on the main thread: the Accessibility observers deliver there, AppKit draws
+there, and Carbon hotkeys arrive there. Every app's Accessibility element gets a 0.5 s messaging
+timeout (`AX.messagingTimeout`), so a hung app can delay rifo for at most that long.
 
-The controller queue never touches a view: it builds a snapshot (`ScreenTabs`) and hands it to
-the main thread.
+## Finding windows
 
-## Talking to AeroSpace
+`Windows/WindowWatcher.swift` watches every app with a regular activation policy:
 
-Rifo uses the socket protocol from the *Socket protocol* section of AeroSpace's guide, the same
-one the `aerospace` command uses (`AeroSpace/AeroSpaceSocket.swift`).
+- **Apps:** found at start, then through `NSWorkspace`'s launch and terminate notifications.
+  An app that has only just launched may not answer the Accessibility API yet, so watching it
+  is retried every 0.5 s, up to 10 times.
+- **Per app,** one `AXObserver` on the main run loop, for windows being created, focus moving,
+  and the app being hidden or shown.
+- **Per window,** notifications for it being destroyed, moved, resized, retitled, minimised
+  and restored. A window whose destruction cannot be observed is not tracked, or it could
+  stay a tab forever.
+- **Only standard windows** (`AXStandardWindow`) are tracked. Dialogs, sheets and palettes are
+  never touched.
+- **Spaces:** the Accessibility API only lists windows on spaces that are showing, so every
+  space change scans all apps again.
 
-1. Connect to `/tmp/bobko.aerospace-$USER.sock`.
-2. Handshake: send the protocol version (`1`) as a 4-byte little-endian integer; the server
-   answers with its own.
-3. Every message after that is a 4-byte little-endian length followed by that many bytes of
-   JSON. A request is `{"args": [...], "stdin": "", "windowId": null, "workspace": null}`; the
-   answer carries `exitCode` and `stdout`.
+Accessibility windows are matched to window-server windows with `_AXUIElementGetWindow`
+(`Windows/AX.swift`). It is not in the public SDK, but every macOS window manager relies on it,
+and there is no other way to make the match.
 
-One connection stays open for all commands. If a request fails, the connection is reopened and
-the request tried once more, which covers AeroSpace restarting. Answers time out after 2
-seconds, so a hung AeroSpace cannot freeze rifo. Writes use `SO_NOSIGPIPE`, so a closed
-connection is an error rather than a crash.
+## Structure
 
-A second connection runs `subscribe` for `focus-changed`, `focused-monitor-changed`,
-`focused-workspace-changed`, `window-detected` and `binding-triggered`. Any event schedules a
-refresh. One key press sends several events, so refreshes wait one display frame (1/60 s) and
-fold together. When the stream ends, it is reopened after 2 seconds.
+Every rule about tabs lives in one plain value, `TabModel` (`Tabs/TabModel.swift`): the tab
+order, splits, and which windows float, fill their screen or wait in the scratchpad, and each
+tab's screen. Its state can only change through its methods, and each method keeps the model's
+invariants: a window in a split is not floating and is in no other split, a scratchpad window
+floats, and saved frames belong to floating windows. It holds no windows, so it is tested
+without apps (`Tests/RifoTests/TabModelTests.swift`), and it is what rifo saves.
 
-`focus-changed` names the newly focused window, so a refresh triggered by events asks AeroSpace
-only for the window list. When no event reported a change and the last focused window still
-exists, rifo keeps it. Rifo asks for focus separately only after its own commands, or when the
-focused window has gone. Each request costs about 10 ms, so this halves an event refresh.
+`TabController` puts the model on screen. It reads the world, asks the model to change, and
+acts on windows. Its parts, one job each:
 
-The tab bar redraws only when what it shows has changed. Most refreshes change nothing, and a
-redraw costs a few milliseconds on the main thread.
+| Part | Job |
+| :--- | :-- |
+| `Windows/WindowRegistry.swift` | The windows followed now, with their apps and titles |
+| `Tabs/FocusHistory.swift` | Current focus, the window before it for `⌥Tab`, and focus rifo has just asked for |
+| `Controller/RestoreWait.swift` | Remembered windows still being found after a restart |
+| `Layout/Placement.swift` | When a window needs moving, and when it refuses |
+| `Controller/TabController+*.swift` | One extension per feature: layout, navigation, splits, the picker, floating, screens, scratchpad, app keys, saving |
 
-Compared with starting the `aerospace` command twice per refresh (about 35 ms), the socket takes
-about 9 ms and starts no processes.
+Dependencies run one way: `Windows` and `Layout` know nothing of tabs, `Tabs` builds on them,
+`Strip` draws `Tabs`, and `Controller` uses all of them.
 
-### The window list
+## Refreshing
 
-`list-windows --all` is asked for these fields, separated by tab characters
-(`AeroSpace/AeroSpace.swift`):
+Any event schedules a refresh. Apps send bursts of events, so refreshes wait one display frame
+(1/60 s) and fold together. A refresh (`TabController.refresh`):
 
-```
-window-id  window-layout  workspace-is-focused  workspace-is-visible
-monitor-appkit-nsscreen-screens-id  app-bundle-id  app-name  window-title
-```
+1. Reads the screens (`Layout/Display.swift`), the window server's list of windows on the
+   current space in front-to-back order (`Windows/WindowServer.swift`), and the focused
+   window.
+2. Gives each new tab the screen it is on, and gives tabs whose screen went away the screen
+   macOS moved them to.
+3. Brings the tab order in line with the windows that exist.
+4. Lays out the windows (below), brings a focused split's other half forward, and redraws the
+   bars if anything they show changed.
 
-A tab cannot appear in an app name. The window title is free text and goes last, where the
-parser keeps any extra separators as part of it. Windows in macOS's own full screen,
-minimised windows and windows of hidden apps have layouts rifo does not know, so they fail to
-parse and are left out.
+**Present windows.** The window server lists exactly the windows on the current space that are
+not minimised and whose app is not hidden, including windows covered by other tabs. Only those
+are laid out or shown as tabs. A minimised window keeps its place in the order and comes back
+to it.
+
+## Layout
+
+`Controller/TabController+Layout.swift`, with the geometry in `Layout/`.
+
+- **The tab area** of a screen is its visible frame (below the menu bar, clear of the Dock)
+  minus `StripStyle.height` at the top, in CoreGraphics coordinates (origin at the top left of
+  the primary screen). Rifo works this out from `NSScreen` on every refresh, so a display
+  change can never leave windows laid out for the old screen.
+- **A tab** fills the area. Every tab on a screen shares that frame, and the one in front is
+  the one showing.
+- **A split** (`Layout/Split.swift`) divides the area between its two windows at its ratio:
+  left and right, or top and bottom.
+- **Filled** (`⌥M`): the window takes the whole area, over everything else on that screen,
+  until `⌥M` again. A floating window goes back to where it was.
+- **Floating windows** are never moved, except by `⌥M` and by `⌥⇧Space` shrinking a window as
+  it leaves the tabs. Apps in `Config.floatingApps` and windows that cannot be resized always
+  float.
+
+**Windows that refuse a size** (`Layout/Placement.swift`). Some apps round their size, such as
+terminals to whole character cells. Rifo moves a window when it is more than 2 pt from where its
+tab puts it. If it is still off after one try, that frame counts as refused and is left alone,
+so rifo never fights the app. If the window then moves anywhere else, such as being dragged
+away, it is put back. Every key press and display change clears these refusals and asks once more, so a
+refusal caused by something that has since gone, such as another window manager resizing the
+window back, does not stick.
+
+**Native full screen.** A window in macOS's own full screen has a space of its own; rifo never
+lays it out, and the tab bars stay off that space.
 
 ## Tabs
 
-- **Grouping** (`Tabs/Tab.swift`): every window is its own tab, except that all tiled windows in
-  a workspace form one split tab. AeroSpace does not say which container a window is in, so
-  rifo allows one split per workspace.
-- **Order** (`Tabs/TabOrder.swift`): AeroSpace hides the order of its tree (its window list is
-  sorted by app name), so rifo keeps its own. Closed windows drop out, and new windows go right
-  after the window that was focused before they opened. The order lives in memory.
-- **Per screen** (`Tabs/ScreenTabs.swift`): visible workspaces are grouped by screen number.
-  The selected tab is the focused window on the focused screen. On other screens it is the
-  frontmost of that workspace's windows by z-order, since the accordion stacks them all in
-  one frame and only the top one shows.
+- **Grouping** (`Tabs/Tab.swift`): every window is its own tab, except that a split's two
+  windows share one, in the split's own order, at the place of whichever comes first.
+- **Order** (`Tabs/TabOrder.swift`): one order across all screens. Closed windows drop out, and
+  new windows go right after the window that was focused before they opened. A window coming
+  back from floating goes after the one focused before it.
+- **Per screen** (`Tabs/ScreenTabs.swift`): tabs are grouped by the screen they were given. The
+  selected tab is the focused window if it is on that screen, otherwise the frontmost.
+
+## Scratchpad
+
+`Controller/TabController+Scratchpad.swift`, after i3's. `⌥⇧-` floats the window and minimises
+it into the scratchpad list. `⌥-` shows the oldest one centred on the focused screen and moves
+it to the end of the list, so after hiding it again the next press shows the next window. If
+a scratchpad window is already showing, `⌥-` hides it when it has focus and focuses it
+otherwise. Floating a scratchpad window back into the tabs takes it out of the scratchpad.
+
+Hidden windows are minimised rather than moved off screen, as AeroSpace does with its
+workspaces: if rifo stops, they are in the Dock, not stranded where nothing can reach them.
+
+## Remembering
+
+`Controller/TabController+State.swift` and `Tabs/ModelStore.swift`. After each refresh that
+changed the model, rifo writes it to `~/Library/Application Support/Rifo/state.json`, by window
+id. The file is written atomically, and a file that cannot be read, or holds a split that is
+not two different windows, is ignored rather than trusted. A window
+keeps its id until it closes, so after rifo restarts, such as for a reinstall, every window
+gets its place back. After a reboot every id is new and the file matches nothing.
+
+The state is loaded before the first scan. Apps that are slow to answer at launch are retried
+for a few seconds, so for 10 s (`Config.restoreGrace`) a remembered window that has not been
+found yet keeps its place in the order and its split. After that, what was remembered of
+windows that never came back is dropped. A remembered window keeps whether it floats, rather
+than the rules for new windows deciding again.
 
 ## The tab bars
 
-`Strip/TabStrip.swift` makes one `StripPanel` per screen. AeroSpace's
-`monitor-appkit-nsscreen-screens-id` is an index into `NSScreen.screens` counted from 1, which
-matches each window to its bar. The bars are rebuilt when screens change.
+`Strip/TabStrip.swift` makes one `StripPanel` per screen, keyed by its index in
+`NSScreen.screens` counted from 1. The bars are rebuilt when screens change.
 
 Each `StripPanel` is:
 
 - **A borderless, non-activating panel:** clicking a tab never takes focus from the window
-  being switched to, and AeroSpace does not tile it.
+  being switched to, and it is not a standard window, so rifo never makes a tab of it.
 - **At normal window level, on the desktop's space only:** macOS keeps it off the spaces of
-  full-screen apps, and a window covering the band, such as a full-screen video, covers it.
+  full-screen apps, and a window covering the band, such as a filled window, covers it.
 - **Placed exactly:** `constrainFrameRect` is overridden, or AppKit would push it away from
   the menu bar.
 - **A Liquid Glass capsule** (`NSGlassEffectView`, or `NSVisualEffectView` before macOS 26)
@@ -93,33 +158,28 @@ Each `StripPanel` is:
   follow the system's look.
 - **Click-through on the first click:** `acceptsFirstMouse` returns true, because the panel
   never becomes key.
-
-AeroSpace's top gap (`gaps.outer.top`) must equal `StripStyle.height` (36 pt), so windows start
-below the bar.
-
-**Checking the fit.** The two numbers are set apart, and AeroSpace can lay windows out for a
-screen that is no longer there for a while after a display change. So after each redraw
-`TabStrip.checkFit` compares the top of the tiled windows on each screen with the bottom of
-its bar (`Strip/BarFit.swift`). Floating windows and AeroSpace's fullscreen are left out. A
-misfit seen on two refreshes in a row is logged once, with what to fix, to
-`~/Library/Logs/rifo.log`; one alone is a relayout in progress.
+- **A mode label** (`Strip/StripContent.swift`): while resize mode is on, **Resize** shows at
+  the right of every bar, in the accent colour, because its keys take plain letters from every
+  app. The tabs and the label are laid out by hand, not with constraints.
 
 **The bar's own height.** Inside a glass view the tabs are laid out with constraints, and the
 segmented control's own 28 pt height would shrink the panel to 34 pt. The control gives up its
 vertical hugging so the panel keeps `StripStyle.height`. `Tests/RifoTests/StripPanelTests`
-builds a bar on every connected screen and fails if that height changes.
+builds a bar on every connected screen, with and without the mode label, and fails if that
+height changes.
 
 ## Navigation
 
 - **Next and previous** (`Controller/TabController+Navigation.swift`): inside a split, the keys
   first move between its halves. Otherwise they go to the next tab, entering a split on the
-  side they came from. At the first or last tab, rifo tries `focus-monitor next` or `prev`;
-  only when there is no screen that way does it wrap around the workspace. Screen order is
-  AeroSpace's, so screens stacked above each other are crossed too.
-- **Moving tabs:** only rifo's order changes, except inside a split, where AeroSpace moves the
-  window. Moving does not wrap.
-- **Back to the last window:** rifo records each settled focus change (`noteFocus`) and keeps
-  the one before. `⌥Tab` focuses it, and AeroSpace switches workspace or screen as needed.
+  side they came from. At the first or last tab, focus goes on to the next screen that has
+  tabs; only when there is none does it wrap around. Screens are ordered left to right, then
+  top to bottom. From a floating window, the keys start at the tab showing.
+- **Moving tabs:** only rifo's order changes; inside a split, the halves swap. Moving does not
+  wrap.
+- **Back to the last window:** `FocusHistory` keeps the window focused before the current one.
+  `⌥Tab` focuses it, on any screen. A window that closes is forgotten there too.
+- **Focusing a window** (`AXWindow.focus`): mark it main, raise it, then activate its app.
 
 ## Splits
 
@@ -128,33 +188,45 @@ builds a bar on every connected screen and fails if that height changes.
 **The keys.** `⌥⇧B` and `⌥⇧V` do everything:
 
 - **Outside a split:** open the picker, a menu dropped from the focused tab that lists the
-  workspace's other non-floating windows with icons and titles.
+  screen's other tabs with icons and titles.
 - **On a split of the other orientation:** turn it.
-- **On its own split:** undo it (flatten the workspace and go back to the accordion).
+- **On its own split:** undo it.
 
-**Making a split.** AeroSpace's `join-with` only pairs neighbours in its tree, and the tree
-order is hidden, so:
+**Making a split** puts the chosen window with the focused one, takes it out of any split it
+was in, and moves its tab right after the focused one.
 
-1. Flatten the workspace and set it to the accordion layout.
-2. Swap the chosen window toward the front of the tree until it is first, then the focused
-   window, so the two are neighbours.
-3. `join-with right`, then set the new container to `h_tiles` or `v_tiles`.
+**Resizing.** `⌥R` holds `H` `J` `K` `L`, `Enter` and `Esc` until `Enter` or `Esc`. In a split,
+they move the divider by 50 pt, never leaving either half under a tenth of the area; on a
+floating window, they move its right or bottom edge.
 
-**Halves in screen order.** While a split is focused, its halves are sorted by their positions
-on screen (`CGWindowListCopyWindowInfo`, which needs no screen recording permission). Then the
-tab keys move left to right, or top to bottom.
-
-**Both halves in front.** The accordion keeps every window in one frame and relies on z-order,
-so focusing one half would leave the other behind whatever was on top before. When focus
-enters a split, rifo briefly focuses the other halves first, then returns. `raisedSplit` stops
-the focus changes this causes from triggering it again.
+**Both halves in front.** Every tab shares one frame and relies on z-order, so focusing one
+half would leave the other behind whatever was on top before. When focus enters a split, rifo
+focuses the other half first, then returns. `raisedSplit` stops the focus changes this causes
+from triggering it again.
 
 ## Keys and commands
 
 - **Hotkeys** (`System/HotKeys.swift`): Carbon's `RegisterEventHotKey`, global and exclusive.
   `HotKeyCenter` passes itself to the Carbon callback as an unretained pointer, which stays
-  valid because it lives as long as the event loop.
+  valid because it lives as long as the event loop. Resize mode's plain-letter keys are
+  registered only while it is on. The controller owns the mode, so `rifo resize` from a script
+  turns the keys on as the hotkey does.
 - **Commands from outside** (`App/Launch.swift`): `rifo <command>` posts a distributed
   notification that the running copy observes, then exits.
 - **One copy at a time:** a `lockf` lock on `~/.cache/rifo.lock`. The file stays open for the
   life of the process, because closing it would release the lock.
+
+## Installing and permission
+
+`scripts/install.sh` builds `~/Applications/Rifo.app` (a menu-bar-less app, `LSUIElement`),
+links `~/.local/bin/rifo` to its binary for `rifo <command>`, and installs a launch agent,
+`dev.rifo`, that starts it at login and restarts it if it crashes.
+
+Moving other apps' windows needs Accessibility permission. Rifo asks for it on first launch and
+starts as soon as it is granted. macOS ties the permission to the app's signature: with an ad
+hoc signature, which changes with every build, it has to be granted again after each install.
+A code-signing certificate named `Rifo Local Signing` in the login keychain, if present, is used
+instead and keeps the permission across builds.
+
+Messages go to stderr and to `~/Library/Logs/rifo.log` (`System/Log.swift`), since the launch
+agent discards stderr.
