@@ -77,7 +77,7 @@ Each `StripPanel` is:
 - **A borderless, non-activating panel:** clicking a tab never takes focus from the window
   being switched to, and AeroSpace does not tile it.
 - **At normal window level, on the desktop's space only:** macOS keeps it off the spaces of
-  full-screen apps, and a window covering the band (a full-screen video, `⌥M`) covers it.
+  full-screen apps, and a window covering the band, such as a full-screen video, covers it.
 - **Placed exactly:** `constrainFrameRect` is overridden, or AppKit would push it away from
   the menu bar.
 - **A Liquid Glass capsule** (`NSGlassEffectView`, or `NSVisualEffectView` before macOS 26)
@@ -105,7 +105,7 @@ below the bar.
 
 `Controller/TabController+Split.swift` and `+Picker.swift`.
 
-**The keys.** `⌥B` and `⌥V` do everything:
+**The keys.** `⌥⇧B` and `⌥⇧V` do everything:
 
 - **Outside a split:** open the picker, a menu dropped from the focused tab that lists the
   workspace's other non-floating windows with icons and titles.

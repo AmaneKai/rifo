@@ -5,15 +5,15 @@ struct HotKey {
     let keyCode: Int
     let modifiers: Int
 
-    // The reasoning behind these keys is in docs/keymap.md.
+    // i3's keys, as rifo's users know them. docs/keymap.md also describes an ergonomic set.
     static let defaults = [
-        HotKey(command: .prev, keyCode: kVK_ANSI_J, modifiers: optionKey),
-        HotKey(command: .next, keyCode: kVK_ANSI_K, modifiers: optionKey),
-        HotKey(command: .movePrev, keyCode: kVK_ANSI_J, modifiers: optionKey | shiftKey),
-        HotKey(command: .moveNext, keyCode: kVK_ANSI_K, modifiers: optionKey | shiftKey),
+        HotKey(command: .prev, keyCode: kVK_ANSI_H, modifiers: optionKey),
+        HotKey(command: .next, keyCode: kVK_ANSI_L, modifiers: optionKey),
+        HotKey(command: .movePrev, keyCode: kVK_ANSI_H, modifiers: optionKey | shiftKey),
+        HotKey(command: .moveNext, keyCode: kVK_ANSI_L, modifiers: optionKey | shiftKey),
         HotKey(command: .recent, keyCode: kVK_Tab, modifiers: optionKey),
-        HotKey(command: .splitSideBySide, keyCode: kVK_ANSI_B, modifiers: optionKey),
-        HotKey(command: .splitStacked, keyCode: kVK_ANSI_V, modifiers: optionKey),
+        HotKey(command: .splitSideBySide, keyCode: kVK_ANSI_B, modifiers: optionKey | shiftKey),
+        HotKey(command: .splitStacked, keyCode: kVK_ANSI_V, modifiers: optionKey | shiftKey),
     ]
 }
 

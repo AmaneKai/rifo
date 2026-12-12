@@ -60,18 +60,17 @@ How each part works is in [Architecture](./docs/architecture.md).
 
 ## Keys
 
-Every key uses Option (⌥), held with the thumb of the hand not pressing the letter.
+The keys follow i3, and every key uses Option (⌥).
 
 | Keys | Action |
 | :--- | :----- |
-| `⌥J` / `⌥K` | Previous / next tab; at either end, on to the next screen |
-| `⌥⇧J` / `⌥⇧K` | Move the tab left / right |
+| `⌥H` / `⌥L` | Previous / next tab; at either end, on to the next screen |
+| `⌥⇧H` / `⌥⇧L` | Move the tab left / right |
 | `⌥Tab` | Back to the last window, on any workspace or screen |
-| `⌥B` / `⌥V` | Split side by side / stacked; on a split, turn it or undo it |
+| `⌥⇧B` / `⌥⇧V` | Split side by side / stacked; on a split, turn it or undo it |
 
-Rifo owns these keys, so leave them unbound in AeroSpace. They are half of a keymap designed
-together with AeroSpace's bindings. The whole set and the research behind it are in
-[Keymap](./docs/keymap.md).
+Rifo owns these keys, so leave them unbound in AeroSpace. The AeroSpace keys that go with them,
+and an optional ergonomic set based on research, are in [Keymap](./docs/keymap.md).
 
 ## Limitations
 
@@ -99,8 +98,8 @@ together with AeroSpace's bindings. The whole set and the research behind it are
 
 - [Architecture](./docs/architecture.md): how rifo talks to AeroSpace, keeps tabs, draws the
   bars and makes splits.
-- [Keymap](./docs/keymap.md): every key, the five rules behind them, and the ergonomics
-  research.
+- [Keymap](./docs/keymap.md): the default i3-style keys, and an optional ergonomic set with
+  the research behind it.
 
 ## Project Structure
 

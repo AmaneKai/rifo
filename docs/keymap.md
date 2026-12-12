@@ -1,9 +1,32 @@
 # Keymap
 
-Rifo's default keys, and the AeroSpace bindings they are designed with. Every key uses
-Option (⌥), held with the thumb of the hand that is *not* pressing the letter.
+Rifo's default keys follow i3, as people coming from it already know them. Every key uses
+Option (⌥).
 
-## Cheat sheet
+## Default keys
+
+| Keys | Action | Owner |
+| --- | --- | --- |
+| `⌥H` / `⌥L` | Previous / next tab; at either end, on to the next screen | rifo |
+| `⌥⇧H` / `⌥⇧L` | Move the tab left / right | rifo |
+| `⌥Tab` | Back to the last window, on any workspace or screen; again to return | rifo |
+| `⌥⇧B` / `⌥⇧V` | Split side by side / stacked (pick the window); on a split, turn it or undo it | rifo |
+| `⌥J` / `⌥K` | Focus down / up inside a split | AeroSpace |
+| `⌥,` / `⌥.` | Previous / next screen | AeroSpace |
+| `⌥⇧,` / `⌥⇧.` | Move the workspace to the previous / next screen | AeroSpace |
+| `⌥1` … `⌥0` / `⌥⇧1` … `⌥⇧0` | Workspace 1–10 / move the window there | AeroSpace |
+| `⌥⇧F` | Undo splits (back to tabs) | AeroSpace |
+| `⌥Enter` / `⌥Q` / `⌥M` | New terminal / close / fullscreen | AeroSpace |
+| `⌥R` | Resize mode (`H` `J` `K` `L`, `Esc` to leave) | AeroSpace |
+
+## An ergonomic alternative
+
+A second set, designed from ergonomics research, is below. It moves the busiest actions onto
+the strongest fingers, but it changes most of the i3 keys, so it is not the default. Using it
+means changing `HotKey.defaults` in `Sources/Rifo/System/HotKeys.swift` and the AeroSpace
+bindings to match.
+
+### Cheat sheet
 
 | Keys | Action | Owner |
 | --- | --- | --- |
@@ -34,7 +57,7 @@ Five rules generate all of it:
 4. **A split key undoes itself.** Press `⌥B` or `⌥V` again on the same split to undo it.
 5. **Rare things live behind `⌥R`.** They need no chord of their own.
 
-## Why these keys
+### Why these keys
 
 The research on shortcut chords specifically is thin; most layout guidance is practitioner
 consensus. These are the parts with evidence behind them, and what follows from each.
@@ -91,7 +114,7 @@ splits, then everything else.
 → `⌥Tab` covers the most common pattern of all, flipping between two windows, in one press
 however far apart they are. Rare actions go behind `⌥R`, a key sequence rather than a chord.
 
-## Coming from the i3-style keys
+### Coming from the i3-style keys
 
 | Action | Before | Now |
 | --- | --- | --- |
