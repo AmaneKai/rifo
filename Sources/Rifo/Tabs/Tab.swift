@@ -1,4 +1,4 @@
-struct Tab {
+struct Tab: Equatable {
     private static let splitSeparator = " │ "
 
     let members: [Window]

@@ -26,7 +26,7 @@ enum Direction: String {
     }
 }
 
-struct Window {
+struct Window: Equatable {
     let id: WindowID
     let layout: WindowLayout
     let workspaceIsFocused: Bool

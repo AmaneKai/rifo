@@ -35,6 +35,14 @@ A second connection runs `subscribe` for `focus-changed`, `focused-monitor-chang
 refresh. One key press sends several events, so refreshes wait one display frame (1/60 s) and
 fold together. When the stream ends, it is reopened after 2 seconds.
 
+`focus-changed` names the newly focused window, so a refresh triggered by events asks AeroSpace
+only for the window list. When no event reported a change and the last focused window still
+exists, rifo keeps it. Rifo asks for focus separately only after its own commands, or when the
+focused window has gone. Each request costs about 10 ms, so this halves an event refresh.
+
+The tab bar redraws only when what it shows has changed. Most refreshes change nothing, and a
+redraw costs a few milliseconds on the main thread.
+
 Compared with starting the `aerospace` command twice per refresh (about 35 ms), the socket takes
 about 9 ms and starts no processes.
 

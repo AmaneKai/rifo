@@ -12,6 +12,8 @@ final class TabController: NSObject {
     var recentID: WindowID?
     var raisedSplit: Set<WindowID> = []
     private var refreshPending = false
+    // The latest focus an event reported since the last refresh.
+    private var reportedFocus: AeroSpaceEvents.FocusReport = .unchanged
     private var events: AeroSpaceEvents?
 
     func start() {
@@ -22,7 +24,7 @@ final class TabController: NSObject {
             }
         }
         strip.onSelect = { [weak self] id in self?.select(id) }
-        events = AeroSpaceEvents { [weak self] in self?.scheduleRefresh() }
+        events = AeroSpaceEvents { [weak self] report in self?.scheduleRefresh(report) }
         events?.start()
         handle(.refresh)
     }
@@ -40,25 +42,38 @@ final class TabController: NSObject {
     }
 
     // One key press emits several AeroSpace events; they are folded into a single refresh.
-    func scheduleRefresh() {
+    func scheduleRefresh(_ report: AeroSpaceEvents.FocusReport) {
         queue.async {
+            if case .changed = report { self.reportedFocus = report }
             guard !self.refreshPending else { return }
             self.refreshPending = true
             self.queue.asyncAfter(deadline: .now() + Config.refreshDelay) {
                 self.refreshPending = false
-                self.reload()
+                let report = self.reportedFocus
+                self.reportedFocus = .unchanged
+                self.reload(focus: report)
                 self.render()
             }
         }
     }
 
-    func reload() {
+    // Without a report, as after rifo's own commands, focus is asked for.
+    func reload(focus report: AeroSpaceEvents.FocusReport? = nil) {
         windows = AeroSpace.allWindows()
-        focused = AeroSpace.focusedWindowID()
+        focused = currentFocus(report)
         order.sync(with: windows.map(\.id), insertingAfter: lastFocused)
         noteFocus(focused)
         alignSplitWithScreen()
         raiseFocusedSplit()
+    }
+
+    // Each AeroSpace request costs about 10 ms, and events already report every focus change.
+    private func currentFocus(_ report: AeroSpaceEvents.FocusReport?) -> WindowID? {
+        switch report {
+        case .changed(let id): return id
+        case .unchanged where windows.contains(where: { $0.id == focused }): return focused
+        default: return AeroSpace.focusedWindowID()
+        }
     }
 
     // Called only with settled focus: the brief focus changes raiseFocusedSplit makes are

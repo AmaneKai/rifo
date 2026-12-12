@@ -18,9 +18,11 @@ final class TabStrip {
     }
 
     func show(_ screens: [ScreenTabs]) {
+        let screensChanged = panels.count != NSScreen.screens.count
+        // Most refreshes change nothing on screen, and a redraw costs a few ms of main thread.
+        guard screensChanged || screens != latest else { return }
         latest = screens
-        if panels.count != NSScreen.screens.count { rebuild() }
-        apply()
+        if screensChanged { rebuild() } else { apply() }
     }
 
     // Drops the menu from the window's own tab; false when that tab is not shown anywhere.

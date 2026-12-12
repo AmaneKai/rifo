@@ -1,5 +1,5 @@
 // What one screen's strip shows: the tabs of the workspace visible on that screen.
-struct ScreenTabs {
+struct ScreenTabs: Equatable {
     let screenNumber: Int
     let tabs: [Tab]
     let selectedID: WindowID?
@@ -13,7 +13,8 @@ struct ScreenTabs {
             frontToBack.enumerated().map { position, id in (id, position) },
             uniquingKeysWith: min)
         let byScreen = Dictionary(grouping: windows, by: \.screenNumber)
-        return byScreen.map { screenNumber, members in
+        // Sorted so two builds of the same state compare equal and the strip can skip redraws.
+        return byScreen.sorted { $0.key < $1.key }.map { screenNumber, members in
             let isFocused = members.contains(where: \.workspaceIsFocused)
             let frontmost = members.min { lhs, rhs in
                 (rank[lhs.id] ?? Int.max) < (rank[rhs.id] ?? Int.max)
