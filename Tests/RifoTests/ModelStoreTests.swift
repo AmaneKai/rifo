@@ -32,7 +32,8 @@ struct ModelStoreTests {
         let store = temporaryStore()
         try store.save(TabModel())
         let oneWindowSplit = #"{"ids":["a"],"isStacked":false,"ratio":0.5}"#
-        let damaged = #"{"order":{"ids":[]},"splits":["# + oneWindowSplit + #"],"#
+        let damaged =
+            #"{"order":{"ids":[]},"splits":["# + oneWindowSplit + #"],"#
             + #""floating":[],"filled":[],"framesBeforeFill":{},"scratchpad":[],"screens":{}}"#
         try Data(damaged.utf8).write(to: URL(fileURLWithPath: store.path))
         #expect(store.load() == nil)

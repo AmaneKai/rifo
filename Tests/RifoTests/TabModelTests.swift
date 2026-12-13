@@ -111,7 +111,7 @@ struct TabModelTests {
     @Test func keepOnlyDropsEveryOtherWindow() {
         var model = model(tabs: ["a", "b"])
         model.sendToScratchpad("b")
-        model.keepOnly { $0 == "a" }
+        model.keepOnly(["a"])
         #expect(model.windowIDs == ["a"])
     }
 }

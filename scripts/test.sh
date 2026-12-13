@@ -10,7 +10,8 @@ main() {
   if [[ "$(xcode-select -p)" == /Library/Developer/CommandLineTools* ]]; then
     flags=(-Xswiftc -F -Xswiftc "$CLT_FRAMEWORKS" -Xlinker -rpath -Xlinker "$CLT_FRAMEWORKS")
   fi
-  swift test --package-path "$ROOT" "${flags[@]}" "$@"
+  # Written to survive bash 3.2, macOS's own, where an empty array counts as unset.
+  swift test --package-path "$ROOT" ${flags[@]+"${flags[@]}"} "$@"
 }
 
 main "$@"

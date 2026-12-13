@@ -72,8 +72,9 @@ final class TabController: NSObject {
         focus.reported(currentFocusReport(), at: now, exists: windows.contains)
         onScreen.filter { isTabbed($0.id) }.forEach { windows.refreshTitle(of: $0.id) }
         assignScreens()
-        if restore.endIfDue(at: now) { model.keepOnly(where: windows.contains) }
-        model.undoSplits { isTabbed($0) || isAwaited($0) }
+        if restore.endIfDue(at: now) { model.keepOnly(Set(windows.ids)) }
+        let splittable = model.windowIDs.filter { isTabbed($0) || isAwaited($0) }
+        model.undoSplits(keeping: splittable)
         model.syncOrder(
             with: tabbedIDs() + model.order.ids.filter(isAwaited), insertingAfter: anchor)
         if let focused, let display = displayOf(focused) { focusedDisplay = display.id }

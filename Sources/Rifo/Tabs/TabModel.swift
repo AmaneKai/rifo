@@ -54,10 +54,12 @@ struct TabModel: Equatable, Codable {
         forgetAll { $0 == id }
     }
 
-    // Everything about windows that `isLive` rejects goes, such as remembered windows that
-    // never came back after a restart.
-    mutating func keepOnly(where isLive: (WindowID) -> Bool) {
-        forgetAll { !isLive($0) }
+    // Everything about windows not in `live` goes, such as remembered windows that never
+    // came back after a restart. Sets rather than closures, here and below: a closure reading
+    // the owner of this model while it changes would be an exclusivity violation, which
+    // crashes.
+    mutating func keepOnly(_ live: Set<WindowID>) {
+        forgetAll { !live.contains($0) }
     }
 
     // `tabbed` in the order new ones should take; see TabOrder.sync.
@@ -65,9 +67,9 @@ struct TabModel: Equatable, Codable {
         order.sync(with: tabbed, insertingAfter: anchor)
     }
 
-    // Splits with a half that `isUsable` rejects, such as a closed window, are undone.
-    mutating func undoSplits(unless isUsable: (WindowID) -> Bool) {
-        splits.removeAll { !$0.ids.allSatisfy(isUsable) }
+    // Splits with a half not in `usable`, such as a closed window, are undone.
+    mutating func undoSplits(keeping usable: Set<WindowID>) {
+        splits.removeAll { !$0.ids.allSatisfy(usable.contains) }
     }
 
     // MARK: Screens and order

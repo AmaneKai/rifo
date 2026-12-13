@@ -5,6 +5,7 @@
 <a href="https://www.apple.com/macos/"><img src="https://img.shields.io/badge/macOS-14%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS" /></a>
 <a href="https://www.swift.org/"><img src="https://img.shields.io/badge/Swift-5.9%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift" /></a>
 <a href="https://developer.apple.com/documentation/appkit"><img src="https://img.shields.io/badge/AppKit-Liquid%20Glass-0A84FF?style=flat-square" alt="AppKit" /></a>
+<a href="https://github.com/AmaneKai/rifo/actions/workflows/ci.yml"><img src="https://github.com/AmaneKai/rifo/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
 <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow?style=flat-square" alt="MIT License" /></a>
 
 </div>
@@ -128,7 +129,8 @@ All of them, and an optional ergonomic set based on research, are in
 | `Sources/Rifo/Support/` | Small extensions |
 | `Bundle/` | The app's `Info.plist` |
 | `Tests/RifoTests/` | Tab model rules, focus history, saving, bar size, splits, placement, screens (Swift Testing) |
-| `scripts/` | `install.sh`: build, install and restart; `test.sh`: run the tests |
+| `scripts/` | `install.sh`: build, install and restart; `package.sh`: build and sign `Rifo.app`; `check.sh`: everything CI checks; `test.sh`: the tests; `check-standards.py`: line, function and nesting limits |
+| `.github/workflows/` | CI on every push and pull request; packages the app on `master` and releases it on `v*` tags |
 | `docs/` | Architecture and keymap |
 
 ## Quick Setup
@@ -140,8 +142,8 @@ over the same windows and keys.
 ```bash
 scripts/install.sh               # build ~/Applications/Rifo.app, start it now and at login
 swift build                      # debug build only
-scripts/test.sh                  # tests, also with only the Command Line Tools
-swift format lint -r Sources     # style check
+scripts/check.sh                 # what CI checks: standards, format, build, tests
+scripts/test.sh                  # tests only, also with only the Command Line Tools
 ```
 
 On first launch macOS asks for Accessibility permission: turn on **Rifo** in System Settings ›
@@ -165,6 +167,20 @@ rifo refresh | next | prev | recent | move-next | move-prev | split-side-by-side
 
 Messages and errors go to `~/Library/Logs/rifo.log`; what rifo remembers is in
 `~/Library/Application Support/Rifo/state.json`.
+
+## CI and Releases
+
+Every push and pull request runs `.github/workflows/ci.yml` on macOS 26: the size limits
+in the coding standards (`scripts/check-standards.py`), `swift format lint --strict`, a build
+with warnings as errors, and the tests. Run `scripts/check.sh` before pushing to see the same
+result locally.
+
+Every push to `master` also packages `Rifo.app` as a download on the run. To release, tag the
+commit: `git tag v0.3 && git push origin v0.3` publishes `Rifo.zip` as a GitHub release.
+The app is signed ad hoc, so macOS asks to confirm opening it the first time.
+
+CI cannot drive real windows: it catches build failures and broken logic, not behaviour that
+only shows with live apps. Try those on a desktop before tagging.
 
 ## License
 

@@ -1,0 +1,74 @@
+# CI: every push and pull request must pass the coding standards, the format lint, a build
+# with warnings as errors, and the tests.
+# CD: every push to master packages Rifo.app as a download on the run; a version tag
+# (v0.3, …) publishes it as a GitHub release.
+#
+# Runners cannot drive real windows, so this catches build failures and broken logic, not
+# behaviour that only shows with live apps; try those on a real desktop before tagging.
+name: CI
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Standards, lint, build and test
+    # macOS 26 to match what rifo is built for: its SDK has Liquid Glass.
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: swift --version
+
+      - name: Coding standards
+        run: python3 scripts/check-standards.py
+
+      - name: Format
+        run: swift format lint --strict --recursive Sources Tests
+
+      - name: Build
+        run: swift build -Xswiftc -warnings-as-errors
+
+      - name: Test
+        run: scripts/test.sh
+
+  package:
+    name: Package Rifo.app
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and sign
+        run: scripts/package.sh dist
+
+      - name: Zip
+        run: ditto -c -k --keepParent dist/Rifo.app dist/Rifo.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rifo
+          path: dist/Rifo.zip
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/Rifo.zip --generate-notes

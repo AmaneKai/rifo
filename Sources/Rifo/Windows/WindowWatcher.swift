@@ -57,8 +57,9 @@ final class WindowWatcher {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: name, object: nil, queue: .main
         ) { note in
-            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey]
-                as? NSRunningApplication
+            guard
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey]
+                    as? NSRunningApplication
             else { return }
             handler(app)
         }

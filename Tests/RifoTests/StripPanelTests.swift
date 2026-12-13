@@ -6,11 +6,13 @@ import Testing
 // Tabs are laid out exactly StripStyle.height below the menu bar, so a bar of any other
 // height shows desktop under it or hides behind the windows. AppKit sizes the panel from its
 // content only once it lays it out, which is what these tests wait for.
+// Skipped, and reported as skipped, on a machine with no screen at all, such as some CI runners;
+// GitHub's macOS runners have a virtual display, so it runs there.
 @MainActor
+@Suite(.enabled(if: !NSScreen.screens.isEmpty, "needs a screen"))
 struct StripPanelTests {
     @Test func barKeepsItsHeightOnEveryScreen() {
         _ = NSApplication.shared
-        #expect(!NSScreen.screens.isEmpty)
         for screen in NSScreen.screens {
             let panel = StripPanel(screen: screen)
             panel.control.show(sampleTabs())
