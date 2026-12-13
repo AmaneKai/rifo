@@ -1,0 +1,31 @@
+# Rifo's settings. Copy to ~/.config/rifo/config and keep only what you want to change:
+# anything left out keeps its default. After editing, press alt-shift-c or run
+# `rifo reload-config`. Mistakes are listed, with line numbers, in ~/Library/Logs/rifo.log.
+#
+# One setting per line. Quote words that hold spaces; # starts a comment.
+
+# What alt-enter runs: a program and its arguments. ~ is your home folder.
+terminal open -a Terminal ~
+
+# For a new window in a running Ghostty instead:
+# terminal osascript -e 'if application "Ghostty" is running then tell application "Ghostty" to new window' -e 'tell application "Ghostty" to activate'
+
+# Apps that always float, by bundle id (`osascript -e 'id of app "GarageBand"'`).
+# `unfloat` takes one off the list.
+float com.apple.garageband10
+float com.image-line.flstudio
+
+float-scale 0.7     # share of the screen a window takes when floated, 0.1 to 1
+resize-step 50      # points per key press in resize mode, 1 to 500
+resize-timeout 8    # seconds before resize mode ends by itself, 1 to 600
+
+# Keys change one at a time; everything else keeps its default. Modifiers are alt, shift, cmd
+# and ctrl; keys are named by their place on a US keyboard: a-z, 0-9, enter, esc, space, tab,
+# comma, period, minus, equal, slash, semicolon, quote, grave, left, right, up, down.
+# bind alt-j next
+# bind alt-k prev
+# unbind alt-q
+
+# The same, for the plain keys held only in resize mode.
+# resize-bind y resize-narrower
+# resize-unbind h

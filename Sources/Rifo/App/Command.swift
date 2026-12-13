@@ -34,6 +34,7 @@ enum Command: String, CaseIterable {
     case moveToScratchpad = "move-to-scratchpad"
     case debugLog = "debug-log"
     case dump
+    case reloadConfig = "reload-config"
 
     var offset: Int {
         switch self {
@@ -60,13 +61,13 @@ enum Command: String, CaseIterable {
         return tabs.firstIndex(of: self)
     }
 
-    // Width and height change in points, for the resize mode's keys.
+    // Which way width and height change, one step each, for the resize mode's keys.
     var resizeChange: (width: CGFloat, height: CGFloat)? {
         switch self {
-        case .resizeWider: (Config.resizeStep, 0)
-        case .resizeNarrower: (-Config.resizeStep, 0)
-        case .resizeTaller: (0, Config.resizeStep)
-        case .resizeShorter: (0, -Config.resizeStep)
+        case .resizeWider: (1, 0)
+        case .resizeNarrower: (-1, 0)
+        case .resizeTaller: (0, 1)
+        case .resizeShorter: (0, -1)
         default: nil
         }
     }

@@ -14,8 +14,9 @@ extension TabController {
     // ⌥Enter.
     func openTerminal() {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: Config.appleScriptRunner)
-        process.arguments = Config.newTerminalScript.flatMap { ["-e", $0] }
+        // Through env, so the config file may name a program without its full path.
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = settings.terminal.map { ($0 as NSString).expandingTildeInPath }
         do {
             try process.run()
         } catch {

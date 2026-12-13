@@ -19,7 +19,8 @@ Option (⌥).
 | `⌥M` | Fill the area below the tab bar, over everything else; again to undo |
 | `⌥,` / `⌥.` | Previous / next screen |
 | `⌥⇧,` / `⌥⇧.` | Move the tab to the previous / next screen |
-| `⌥Enter` | New Ghostty window |
+| `⌥Enter` | New terminal window (Terminal unless the config says otherwise) |
+| `⌥⇧C` | Read the config file again |
 | `⌥Q` | Close the window |
 
 There are no workspaces: macOS's own spaces, and its full screen, work as usual.
@@ -28,7 +29,7 @@ There are no workspaces: macOS's own spaces, and its full screen, work as usual.
 
 A second set, designed from ergonomics research, is below. It moves the busiest actions onto
 the strongest fingers, but it changes most of the i3 keys, so it is not the default. Using it
-means changing `HotKey.defaults` in `Sources/Rifo/System/HotKeys.swift`. It was designed when
+means a `bind` line for each in `~/.config/rifo/config`. It was designed when
 AeroSpace still provided workspaces; rifo has none now, so its workspace keys would go to
 tabs 1–9 instead.
 

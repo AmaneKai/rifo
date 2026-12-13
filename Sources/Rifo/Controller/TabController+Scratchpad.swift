@@ -10,7 +10,7 @@ extension TabController {
         model.sendToScratchpad(id)
         placement.forget(id)
         if wasTabbed, let display {
-            entry.window.setFrame(display.centered(scale: Config.floatScale))
+            entry.window.setFrame(display.centered(scale: settings.floatScale))
         }
         entry.window.setMinimized(true)
     }
@@ -27,7 +27,7 @@ extension TabController {
             return
         }
         let display = displays.first { $0.id == focusedDisplay } ?? displays.first
-        let frame = display?.centered(scale: Config.floatScale)
+        let frame = display?.centered(scale: settings.floatScale)
         // Placed before and after coming back: some apps restore their old frame as they do.
         if let frame { entry.window.setFrame(frame) }
         entry.window.setMinimized(false)

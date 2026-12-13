@@ -85,14 +85,36 @@ The keys follow i3, and every key uses Option (⌥).
 All of them, and an optional ergonomic set based on research, are in
 [Keymap](./docs/keymap.md).
 
+## Configuration
+
+Settings are in `~/.config/rifo/config`, one per line, in the manner of i3's. There is no need
+for the file: without it, or for anything it leaves out, rifo uses the defaults. Start from
+[`docs/config.example`](./docs/config.example):
+
+```bash
+mkdir -p ~/.config/rifo && cp docs/config.example ~/.config/rifo/config
+```
+
+| Line | Default | What it does |
+| :--- | :------ | :----------- |
+| `terminal <command …>` | opens Terminal | What `⌥Enter` runs |
+| `float <bundle id>`, `unfloat <bundle id>` | GarageBand, FL Studio | Apps that never become tabs |
+| `bind <key> <command>`, `unbind <key>` | the keys above | Change one key |
+| `resize-bind <key> <command>`, `resize-unbind <key>` | `H` `J` `K` `L`, `Enter`, `Esc` | Keys held in resize mode |
+| `float-scale <0.1–1>` | `0.7` | Share of the screen a floated window takes |
+| `resize-step <points>` | `50` | How far one resize key press moves |
+| `resize-timeout <seconds>` | `8` | When resize mode ends by itself |
+
+`⌥⇧C` or `rifo reload-config` reads it again. A wrong line never stops rifo: it changes
+nothing, and `~/Library/Logs/rifo.log` gives its number and what was wrong.
+
 ## Limitations
 
 - Splits are two windows.
 - No workspaces: macOS's own spaces work as usual, and rifo lays out the windows of whichever
   space is showing.
 - Tabs are remembered across rifo restarts, but not across a reboot or logging out.
-- Keys, the always-floating apps and the terminal are set in code
-  (`Sources/Rifo/App/Config.swift`). There is no config file yet.
+- Keys are named by their place on a US keyboard.
 - With an ad hoc signature, Accessibility permission has to be granted again after each
   install (see below).
 - Native macOS tabs (Finder, Terminal) appear as separate windows.
@@ -127,7 +149,8 @@ All of them, and an optional ergonomic set based on research, are in
 | `Sources/Rifo/Tabs/` | The tab model and its rules, focus history, saving, and grouping tabs per screen |
 | `Sources/Rifo/Controller/` | Puts the model on screen: one extension per feature |
 | `Sources/Rifo/Strip/` | The tab bars: glass panel, system tabs, app icons, sizes |
-| `Sources/Rifo/System/` | Global hotkeys, logging |
+| `Sources/Rifo/Settings/` | The config file: defaults, key names, reading and checking |
+| `Sources/Rifo/System/` | Global hotkeys, logging, crash reports |
 | `Sources/Rifo/Support/` | Small extensions |
 | `Bundle/` | The app's `Info.plist` |
 | `Tests/RifoTests/` | Tab model rules, focus history, saving, bar size, splits, placement, screens (Swift Testing) |
@@ -165,7 +188,7 @@ sends that command to the running copy, for scripts and other launchers:
 rifo refresh | next | prev | recent | move-next | move-prev | split-side-by-side | split-stacked
      tab-1 … tab-9 | toggle-float | toggle-zoom | screen-next | screen-prev | close | new-terminal
      move-to-screen-next | move-to-screen-prev | resize | resize-done
-     scratchpad | move-to-scratchpad | debug-log | dump
+     scratchpad | move-to-scratchpad | debug-log | dump | reload-config
 ```
 
 Messages and errors go to `~/Library/Logs/rifo.log`; what rifo remembers is in

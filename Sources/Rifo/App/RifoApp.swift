@@ -17,11 +17,10 @@ enum RifoApp {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let controller = TabController()
-        let hotKeys = HotKeyCenter(main: HotKey.defaults, resizeMode: HotKey.resizeMode) {
-            controller.handle($0)
-        }
+        let hotKeys = HotKeyCenter { controller.handle($0) }
         // Each needs the other, so both directions are wired here, once, before either starts.
         controller.onResizeMode = { hotKeys.setResizeMode($0) }
+        controller.onSettingsChange = { hotKeys.bind(keys: $0.keys, resizeKeys: $0.resizeKeys) }
         startWhenTrusted(controller, hotKeys)
         withExtendedLifetime((controller, hotKeys)) { app.run() }
     }

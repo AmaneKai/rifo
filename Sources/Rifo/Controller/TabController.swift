@@ -28,6 +28,10 @@ final class TabController: NSObject {
     }
     // The hotkeys hold resize mode's letters only while it is on; wired in RifoApp.
     var onResizeMode: ((Bool) -> Void)?
+    let settingsFile = SettingsFile(path: Config.settingsPath)
+    var settings = Settings()
+    // The hotkeys follow the config file; wired in RifoApp.
+    var onSettingsChange: ((Settings) -> Void)?
     var resizeTimeout: DispatchWorkItem?
     // A second look is due at windows just asked to move; see Placement.
     var recheckPending = false
@@ -38,6 +42,7 @@ final class TabController: NSObject {
 
     func start() {
         restoreLogLevel()
+        loadSettings()
         observeCommands()
         observeScreens()
         strip.onSelect = { [weak self] id in self?.select(id) }
@@ -145,6 +150,7 @@ final class TabController: NSObject {
         switch command {
         case .resize: setResizeMode(!resizeMode)
         case .resizeDone: setResizeMode(false)
+        case .reloadConfig: loadSettings()
         case .scratchpad: toggleScratchpad()
         case .moveToScratchpad: moveToScratchpad()
         case .recent: focusRecent()
@@ -187,7 +193,7 @@ final class TabController: NSObject {
         Log.debug("window \(window.id) resizable=\(window.isResizable)")
         model.adopt(
             window.id,
-            floats: Config.floatingApps.contains(bundleID) || !window.isResizable)
+            floats: settings.floatingApps.contains(bundleID) || !window.isResizable)
     }
 
     func render() {

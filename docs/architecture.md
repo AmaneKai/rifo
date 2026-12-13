@@ -91,7 +91,7 @@ to it.
 - **Filled** (`⌥M`): the window takes the whole area, over everything else on that screen,
   until `⌥M` again. A floating window goes back to where it was.
 - **Floating windows** are never moved, except by `⌥M` and by `⌥⇧Space` shrinking a window as
-  it leaves the tabs. Apps in `Config.floatingApps` and windows that cannot be resized always
+  it leaves the tabs. Apps in the `floatingApps` setting and windows that cannot be resized always
   float.
 
 **Windows that refuse a size** (`Layout/Placement.swift`). Some apps round their size, such as
@@ -206,6 +206,18 @@ floating window, they move its right or bottom edge.
 half would leave the other behind whatever was on top before. When focus enters a split, rifo
 focuses the other half first, then returns. `raisedSplit` stops the focus changes this causes
 from triggering it again.
+
+## Settings
+
+`Settings/Settings.swift` holds everything a person may want different, with defaults that
+work on any Mac; `App/Config.swift` holds only rifo's own constants. `SettingsFile` reads
+`~/.config/rifo/config`, one setting per line after i3's, and `ConfigLine` splits each line
+into words with shell-like quotes and `#` comments, so no library is needed. A wrong line is
+reported with its number and changes nothing, so a typo never leaves rifo without its keys.
+`KeyChord` turns names such as `alt-shift-h` into Carbon key codes; `bind` lines change the
+defaults one key at a time, and a main key without a modifier is refused, since it could no
+longer be typed. `reload-config` reads the file again and binds the keys afresh.
+`docs/config.example` is tested to parse to exactly the defaults.
 
 ## Diagnostics
 

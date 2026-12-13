@@ -18,6 +18,6 @@ extension TabController {
             self?.render()
         }
         resizeTimeout = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Config.resizeModeTimeout, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + settings.resizeModeTimeout, execute: work)
     }
 }
