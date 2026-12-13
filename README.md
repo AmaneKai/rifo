@@ -131,7 +131,7 @@ All of them, and an optional ergonomic set based on research, are in
 | `Sources/Rifo/Support/` | Small extensions |
 | `Bundle/` | The app's `Info.plist` |
 | `Tests/RifoTests/` | Tab model rules, focus history, saving, bar size, splits, placement, screens (Swift Testing) |
-| `scripts/` | `install.sh`: build, install and restart; `package.sh`: build and sign `Rifo.app`; `check.sh`: everything CI checks; `test.sh`: the tests; `check-standards.py`: line, function and nesting limits; `crash-trace.sh`: the last crash, readable |
+| `dev`, `tools/` | `./dev`, the one command for checking, testing, packaging, installing and reading crashes |
 | `.github/workflows/` | CI on every push and pull request; packages the app on `master` and releases it on `v*` tags |
 | `docs/` | Architecture and keymap |
 
@@ -142,10 +142,11 @@ Tools (`xcode-select --install`). Quit any other tiling window manager first: tw
 over the same windows and keys.
 
 ```bash
-scripts/install.sh               # build ~/Applications/Rifo.app, start it now and at login
+./dev install                    # build ~/Applications/Rifo.app, start it now and at login
 swift build                      # debug build only
-scripts/check.sh                 # what CI checks: standards, format, build, tests
-scripts/test.sh                  # tests only, also with only the Command Line Tools
+./dev check                      # what CI checks: standards, format, build, tests
+./dev test                       # tests only; extra arguments go to swift test
+./dev --help                     # every command
 ```
 
 On first launch macOS asks for Accessibility permission: turn on **Rifo** in System Settings ›
@@ -154,7 +155,7 @@ Privacy & Security › Accessibility, and it starts by itself.
 **Keeping the permission across builds.** An ad hoc signature changes with every build, so
 macOS asks again after each install (remove the old Rifo entry with `−` and allow the new one).
 To stop that, create a signing certificate once: Keychain Access › Certificate Assistant ›
-Create a Certificate…, name `Rifo Local Signing`, type **Code Signing**. `install.sh` uses it
+Create a Certificate…, name `Rifo Local Signing`, type **Code Signing**. `./dev install` uses it
 whenever it exists.
 
 `rifo` with no argument starts the tabs; a second copy exits at once. With an argument it
@@ -177,7 +178,7 @@ Everything goes to `~/Library/Logs/rifo.log`; at 1 MB it moves to `rifo.log.1`.
 ```bash
 rifo debug-log            # trace every key, window event, focus change and move; again: off
 rifo dump                 # write down what rifo currently believes, to compare with the screen
-scripts/crash-trace.sh    # the last crash, with names, files and line numbers
+./dev crash               # the last crash, with names, files and line numbers
 tail -f ~/Library/Logs/rifo.log
 ```
 
@@ -189,8 +190,8 @@ titles.
 ## CI and Releases
 
 Every push and pull request runs `.github/workflows/ci.yml` on macOS 26: the size limits
-in the coding standards (`scripts/check-standards.py`), `swift format lint --strict`, a build
-with warnings as errors, and the tests. Run `scripts/check.sh` before pushing to see the same
+in the coding standards (`tools/standards.py`), `swift format lint --strict`, a build
+with warnings as errors, and the tests. Run `./dev check` before pushing to see the same
 result locally.
 
 Every push to `master` also packages `Rifo.app` as a download on the run. To release, tag the

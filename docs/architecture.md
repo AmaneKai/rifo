@@ -217,8 +217,8 @@ from triggering it again.
 | `Controller/TabController+Diagnostics.swift` | `rifo dump`: screens, order, splits and every window's state |
 
 The launch agent sends stderr to the same file, so the Swift runtime's own message, such as
-which exclusivity rule was broken, sits next to the trace. `install.sh` keeps the build's debug
-symbols in `~/Library/Application Support/Rifo/rifo.dSYM`, and `scripts/crash-trace.sh` uses
+which exclusivity rule was broken, sits next to the trace. `./dev install` keeps the build's debug
+symbols in `~/Library/Application Support/Rifo/rifo.dSYM`, and `./dev crash` uses
 them to show file and line numbers. A stack overflow is caught only on the main thread, which
 is the only one rifo uses.
 
@@ -236,7 +236,7 @@ is the only one rifo uses.
 
 ## Installing and permission
 
-`scripts/install.sh` builds `~/Applications/Rifo.app` (a menu-bar-less app, `LSUIElement`),
+`./dev install` builds `~/Applications/Rifo.app` (a menu-bar-less app, `LSUIElement`),
 links `~/.local/bin/rifo` to its binary for `rifo <command>`, and installs a launch agent,
 `dev.rifo`, that starts it at login and restarts it if it crashes.
 

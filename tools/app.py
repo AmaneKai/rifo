@@ -1,0 +1,117 @@
+"""Building, signing and installing Rifo.app."""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import plistlib
+import shutil
+import subprocess
+import time
+
+from tools import shell
+
+LABEL = "dev.rifo"
+# Accessibility permission belongs to the signature. Ad hoc, it changes with every build and
+# must be granted again; a certificate of this name, if present, keeps it across builds.
+SIGNING_IDENTITY = "Rifo Local Signing"
+
+HOME = pathlib.Path.home()
+PACKAGE_DIRECTORY = shell.ROOT / ".build" / "package"
+APP = HOME / "Applications" / "Rifo.app"
+BINARY = APP / "Contents" / "MacOS" / "rifo"
+LINK = HOME / ".local" / "bin" / "rifo"
+AGENT = HOME / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+LOG = HOME / "Library" / "Logs" / "rifo.log"
+SYMBOLS = HOME / "Library" / "Application Support" / "Rifo" / "rifo.dSYM"
+SYMBOLS_BINARY = SYMBOLS / "Contents" / "Resources" / "DWARF" / "rifo"
+
+# How long the old copy is given to exit before the new one is started anyway.
+EXIT_WAIT_STEPS = 50
+EXIT_WAIT_STEP = 0.1
+
+
+def package(output: pathlib.Path = PACKAGE_DIRECTORY) -> None:
+    """Builds and signs Rifo.app in `output`, with the debug symbols for that very build."""
+    output = output.resolve()
+    release = shell.ROOT / ".build" / "release"
+    shell.run("swift", "build", "--configuration", "release")
+    app = output / "Rifo.app"
+    shutil.rmtree(app, ignore_errors=True)
+    (app / "Contents" / "MacOS").mkdir(parents=True)
+    shutil.copy(shell.ROOT / "Bundle" / "Info.plist", app / "Contents" / "Info.plist")
+    shutil.copy(release / "rifo", app / "Contents" / "MacOS" / "rifo")
+    replace_tree(release / "rifo.dSYM", output / "rifo.dSYM")
+    sign(app)
+    print(app)
+
+
+def install() -> None:
+    """Installs in ~/Applications, starts it now and at login, and links ~/.local/bin/rifo."""
+    package(PACKAGE_DIRECTORY)
+    replace_tree(PACKAGE_DIRECTORY / "Rifo.app", APP)
+    replace_tree(PACKAGE_DIRECTORY / "rifo.dSYM", SYMBOLS)
+    link_command()
+    write_agent()
+    restart()
+    print(f"installed {APP} and started it")
+
+
+def sign(app: pathlib.Path) -> None:
+    identities = shell.output("security", "find-identity", "-v", "-p", "codesigning")
+    identity = SIGNING_IDENTITY if f'"{SIGNING_IDENTITY}"' in identities else "-"
+    shell.run("codesign", "--force", "--sign", identity, "--identifier", LABEL, app)
+    shell.run("codesign", "--verify", "--strict", app)
+    print("signed ad hoc" if identity == "-" else f"signed with {identity}")
+
+
+def replace_tree(source: pathlib.Path, destination: pathlib.Path) -> None:
+    """`ditto` rather than a copy in Python: it keeps what a signed bundle needs."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(destination, ignore_errors=True)
+    shell.run("ditto", source, destination)
+
+
+def link_command() -> None:
+    """So that `rifo <command>` works from a shell."""
+    LINK.parent.mkdir(parents=True, exist_ok=True)
+    if LINK.is_symlink() or LINK.exists():
+        LINK.unlink()
+    LINK.symlink_to(BINARY)
+
+
+def agent() -> dict:
+    """Started at login and restarted if it crashes. Its stderr goes to the log, so the Swift
+    runtime's reason for a crash is kept."""
+    return {
+        "Label": LABEL,
+        "ProgramArguments": [str(BINARY)],
+        "RunAtLoad": True,
+        "KeepAlive": {"SuccessfulExit": False},
+        "ProcessType": "Interactive",
+        "StandardErrorPath": str(LOG),
+    }
+
+
+def write_agent() -> None:
+    AGENT.parent.mkdir(parents=True, exist_ok=True)
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    with AGENT.open("wb") as file:
+        plistlib.dump(agent(), file)
+
+
+def restart() -> None:
+    domain = f"gui/{os.getuid()}"
+    # Both fail harmlessly when nothing is running.
+    subprocess.run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
+    subprocess.run(["pkill", "-x", "rifo"], capture_output=True)
+    wait_for_exit()
+    shell.run("launchctl", "bootstrap", domain, AGENT)
+
+
+def wait_for_exit() -> None:
+    """The old copy holds the lock the new one needs until it has gone."""
+    for _ in range(EXIT_WAIT_STEPS):
+        if not shell.output("pgrep", "-x", "rifo"):
+            return
+        time.sleep(EXIT_WAIT_STEP)

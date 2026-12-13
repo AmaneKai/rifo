@@ -7,7 +7,7 @@ import Darwin
 //
 // A signal handler may only use async-signal-safe calls, so everything it needs, the file,
 // the message and the frame buffer, is made before any crash, and the handler only writes.
-// Symbols come out mangled; scripts/crash-trace.sh shows the last trace demangled.
+// Symbols come out mangled; `./dev crash` shows the last trace demangled.
 enum CrashReporter {
     private static let fatalSignals = [SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGABRT, SIGFPE]
     // Enough to see from the crash back to the run loop.

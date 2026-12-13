@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Checks the size limits in the coding standards that swift-format does not.
 
 - Lines: at most 100 characters (swift-format checks this too, but only for code it formats).
@@ -6,8 +5,10 @@
 - Nesting: at most 3 levels of braces inside a function body. Closures count, which is
   stricter than the standard asks, so a pass here is a pass there.
 
-Exits 1 and lists every violation, or exits 0 silently.
+`check` lists every violation and returns 1, or returns 0 silently.
 """
+
+from __future__ import annotations
 
 import pathlib
 import re
@@ -76,7 +77,7 @@ def measure_body(lines: list[str], start: int) -> tuple[int | None, int]:
     return None, 0
 
 
-def check(path: pathlib.Path) -> list[str]:
+def file_violations(path: pathlib.Path) -> list[str]:
     lines = path.read_text(encoding="utf-8").split("\n")
     found = [
         f"{path}:{number}: {len(line)} characters (max {MAX_LINE_LENGTH})"
@@ -86,16 +87,12 @@ def check(path: pathlib.Path) -> list[str]:
     return found + function_violations(path, lines)
 
 
-def main() -> int:
-    files = sorted(file for root in ROOTS for file in pathlib.Path(root).rglob("*.swift"))
+def check(root: pathlib.Path) -> int:
+    files = sorted(file for name in ROOTS for file in (root / name).rglob("*.swift"))
     if not files:
-        print("no Swift files found: run from the repository root", file=sys.stderr)
+        print(f"no Swift files found under {root}", file=sys.stderr)
         return 1
-    violations = [violation for file in files for violation in check(file)]
+    violations = [violation for file in files for violation in file_violations(file)]
     for violation in violations:
         print(violation)
     return 1 if violations else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

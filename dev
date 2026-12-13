@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Rifo's developer commands. Run ./dev --help for the list."""
+
+from __future__ import annotations
+
+import argparse
+import pathlib
+import subprocess
+import sys
+
+# No __pycache__ folders left in the repository.
+sys.dont_write_bytecode = True
+
+from tools import app, checks, crash  # noqa: E402
+
+
+def parse_arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="./dev", description="Rifo's developer commands.")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+
+    def command(name: str, run, help_text: str) -> argparse.ArgumentParser:
+        added = commands.add_parser(name, help=help_text, description=help_text)
+        added.set_defaults(run=run)
+        return added
+
+    command("check", lambda _: checks.check(), "what CI checks: standards, format, build, tests")
+    command("test", lambda options: checks.test(options.swift_arguments), "run the tests")
+    command("install", lambda _: app.install(), "build Rifo.app, install it and start it")
+    package = command("package", lambda options: app.package(options.output), "build Rifo.app")
+    package.add_argument("output", nargs="?", type=pathlib.Path, default=app.PACKAGE_DIRECTORY)
+    trace = command(
+        "crash", lambda options: crash.show(options.log, options.symbols),
+        "show the last crash, with names, files and lines")
+    trace.add_argument("log", nargs="?", type=pathlib.Path, default=crash.LOG)
+    trace.add_argument("symbols", nargs="?", type=pathlib.Path, default=app.SYMBOLS_BINARY)
+
+    # Anything after `test` that is not ours goes on to `swift test`, such as --filter.
+    options, extra = parser.parse_known_args()
+    if extra and options.command != "test":
+        parser.error(f"unrecognised arguments: {' '.join(extra)}")
+    options.swift_arguments = extra
+    return options
+
+
+def main() -> int:
+    options = parse_arguments()
+    try:
+        return options.run(options) or 0
+    except subprocess.CalledProcessError as error:
+        # The command has already printed why.
+        return error.returncode
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())
