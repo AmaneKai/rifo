@@ -12,7 +12,7 @@ Option (⌥).
 | `⌥1` … `⌥9` | Tab 1–9 on this screen |
 | `⌥Tab` | Back to the last window, on any screen; again to return |
 | `⌥⇧B` / `⌥⇧V` | Split side by side / stacked (pick the window); on a split, turn it or undo it |
-| `⌥R` | Resize mode, shown as **Resize** in the tab bar: `H` `L` narrower / wider, `K` `J` shorter / taller, `Enter` or `Esc` to leave. Moves a split's divider, or a floating window's edge |
+| `⌥R` | Resize mode, shown as **Resize** in the tab bar: `H` `L` narrower / wider, `K` `J` shorter / taller, `Enter`, `Esc` or `⌥R` to leave; it also ends after 8 s without one of its keys. Moves a split's divider, or a floating window's edge |
 | `⌥⇧Space` | Float the window, or put it back into the tabs |
 | `⌥⇧-` | Send the window to the scratchpad: it floats and hides in the Dock |
 | `⌥-` | Show a scratchpad window in the middle of the screen, or hide it again; with several, each press shows the next |

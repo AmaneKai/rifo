@@ -6,8 +6,16 @@ import Testing
 @testable import Rifo
 
 struct ModelStoreTests {
+    private let session = "this login"
+
     private func temporaryStore() -> ModelStore {
-        ModelStore(path: NSTemporaryDirectory() + "rifo-test-\(UUID().uuidString)/state.json")
+        let path = NSTemporaryDirectory() + "rifo-test-\(UUID().uuidString)/state.json"
+        return ModelStore(path: path, session: session)
+    }
+
+    private func remove(_ store: ModelStore) throws {
+        try FileManager.default.removeItem(
+            atPath: (store.path as NSString).deletingLastPathComponent)
     }
 
     @Test func aModelSurvivesASaveAndALoad() throws {
@@ -19,23 +27,33 @@ struct ModelStoreTests {
         let store = temporaryStore()
         try store.save(model)
         #expect(store.load() == model)
-        try FileManager.default.removeItem(
-            atPath: (store.path as NSString).deletingLastPathComponent)
+        try remove(store)
+    }
+
+    // Window ids start over at each boot and login.
+    @Test func aModelFromAnotherSessionIsIgnored() throws {
+        let store = temporaryStore()
+        try store.save(TabModel())
+        #expect(ModelStore(path: store.path, session: "another login").load() == nil)
+        try remove(store)
     }
 
     @Test func aMissingFileIsNoModel() {
-        #expect(ModelStore(path: "/nonexistent/rifo/state.json").load() == nil)
+        let store = ModelStore(path: "/nonexistent/rifo/state.json", session: session)
+        #expect(store.load() == nil)
     }
 
     // A split of one window would break the layout; the file is ignored instead.
     @Test func aDamagedFileIsNoModel() throws {
         let store = temporaryStore()
         try store.save(TabModel())
-        let oneWindowSplit = #"{"ids":["a"],"isStacked":false,"ratio":0.5}"#
-        let damaged =
-            #"{"order":{"ids":[]},"splits":["# + oneWindowSplit + #"],"#
-            + #""floating":[],"filled":[],"framesBeforeFill":{},"scratchpad":[],"screens":{}}"#
+        let split = #"{"ids":["a"],"isStacked":false,"ratio":0.5}"#
+        let model =
+            #"{"order":{"ids":[]},"splits":["# + split + #"],"floating":[],"#
+            + #""filled":[],"framesBeforeFill":{},"scratchpad":[],"screens":{}}"#
+        let damaged = #"{"session":"this login","model":"# + model + "}"
         try Data(damaged.utf8).write(to: URL(fileURLWithPath: store.path))
         #expect(store.load() == nil)
+        try remove(store)
     }
 }

@@ -5,6 +5,9 @@ enum Config {
     static let lockPath = NSHomeDirectory() + "/.cache/rifo.lock"
     static let lockFileMode: mode_t = 0o644
     static let logPath = NSHomeDirectory() + "/Library/Logs/rifo.log"
+    static let logFileMode: mode_t = 0o644
+    static let verboseLogKey = "verboseLog"
+    static let sessionPath = NSHomeDirectory() + "/.cache/rifo.running"
     static let statePath = NSHomeDirectory() + "/Library/Application Support/Rifo/state.json"
     // How long remembered windows keep their places while their apps are still being found.
     static let restoreGrace: TimeInterval = 10
@@ -31,6 +34,8 @@ enum Config {
     // How far one press in resize mode moves a split's divider or a floating window's edge.
     static let resizeStep: CGFloat = 50
     static let resizeModeLabel = "Resize"
+    // Resize mode ends by itself after this long without one of its keys.
+    static let resizeModeTimeout: TimeInterval = 8
     static let appleScriptRunner = "/usr/bin/osascript"
     // ⌥Enter: a new window in the running Ghostty, starting it when it is not running.
     static let newTerminalScript = [

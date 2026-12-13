@@ -18,7 +18,8 @@ timeout (`AX.messagingTimeout`), so a hung app can delay rifo for at most that l
 
 - **Apps:** found at start, then through `NSWorkspace`'s launch and terminate notifications.
   An app that has only just launched may not answer the Accessibility API yet, so watching it
-  is retried every 0.5 s, up to 10 times.
+  is retried every 0.5 s, up to 10 times, and again when it is activated or the space
+  changes.
 - **Per app,** one `AXObserver` on the main run loop, for windows being created, focus moving,
   and the app being hidden or shown.
 - **Per window,** notifications for it being destroyed, moved, resized, retitled, minimised
@@ -95,11 +96,11 @@ to it.
 
 **Windows that refuse a size** (`Layout/Placement.swift`). Some apps round their size, such as
 terminals to whole character cells. Rifo moves a window when it is more than 2 pt from where its
-tab puts it. If it is still off after one try, that frame counts as refused and is left alone,
-so rifo never fights the app. If the window then moves anywhere else, such as being dragged
-away, it is put back. Every key press and display change clears these refusals and asks once more, so a
-refusal caused by something that has since gone, such as another window manager resizing the
-window back, does not stick.
+tab puts it. It then gives the app 0.5 s, and looks again itself, since an app that ignores a
+move sends no event. A window still off is asked once more, and after that the frame counts as
+refused and is left alone, so rifo never fights the app. If the window then moves anywhere
+else, such as being dragged away, it is put back. Every key press and display change clears
+these refusals and asks again.
 
 **Native full screen.** A window in macOS's own full screen has a space of its own; rifo never
 lays it out, and the tab bars stay off that space.
@@ -129,7 +130,8 @@ workspaces: if rifo stops, they are in the Dock, not stranded where nothing can 
 
 `Controller/TabController+State.swift` and `Tabs/ModelStore.swift`. After each refresh that
 changed the model, rifo writes it to `~/Library/Application Support/Rifo/state.json`, by window
-id. The file is written atomically, and a file that cannot be read, or holds a split that is
+id, with the boot and login session (`System/LoginSession.swift`). Window ids start over in
+each, so a file from another session is ignored. The file is written atomically, and a file that cannot be read, or holds a split that is
 not two different windows, is ignored rather than trusted. A window
 keeps its id until it closes, so after rifo restarts, such as for a reinstall, every window
 gets its place back. After a reboot every id is new and the file matches nothing.
@@ -195,7 +197,8 @@ height changes.
 **Making a split** puts the chosen window with the focused one, takes it out of any split it
 was in, and moves its tab right after the focused one.
 
-**Resizing.** `⌥R` holds `H` `J` `K` `L`, `Enter` and `Esc` until `Enter` or `Esc`. In a split,
+**Resizing.** `⌥R` holds `H` `J` `K` `L`, `Enter` and `Esc` until `Enter`, `Esc`, `⌥R` again
+or 8 s without a resize key. In a split,
 they move the divider by 50 pt, never leaving either half under a tenth of the area; on a
 floating window, they move its right or bottom edge.
 
@@ -203,6 +206,21 @@ floating window, they move its right or bottom edge.
 half would leave the other behind whatever was on top before. When focus enters a split, rifo
 focuses the other half first, then returns. `raisedSplit` stops the focus changes this causes
 from triggering it again.
+
+## Diagnostics
+
+| Part | What it records |
+| :--- | :-------------- |
+| `System/Log.swift` | Levelled lines in `~/Library/Logs/rifo.log`, rotated at 1 MB. Debug lines only while `rifo debug-log` is on, remembered across restarts |
+| `System/CrashReporter.swift` | On a fatal signal, the stack trace into the log, then the signal again, so macOS still writes its report. Only async-signal-safe calls in the handler |
+| `System/SessionMarker.swift` | A file that exists while rifo runs; found at start, the last run did not quit, and the log says so |
+| `Controller/TabController+Diagnostics.swift` | `rifo dump`: screens, order, splits and every window's state |
+
+The launch agent sends stderr to the same file, so the Swift runtime's own message, such as
+which exclusivity rule was broken, sits next to the trace. `install.sh` keeps the build's debug
+symbols in `~/Library/Application Support/Rifo/rifo.dSYM`, and `scripts/crash-trace.sh` uses
+them to show file and line numbers. A stack overflow is caught only on the main thread, which
+is the only one rifo uses.
 
 ## Keys and commands
 

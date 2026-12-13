@@ -75,7 +75,7 @@ The keys follow i3, and every key uses Option (⌥).
 | `⌥1` … `⌥9` | Tab 1–9 |
 | `⌥Tab` | Back to the last window, on any screen |
 | `⌥⇧B` / `⌥⇧V` | Split side by side / stacked; on a split, turn it or undo it |
-| `⌥R` | Resize a split or a floating window (`H` `J` `K` `L`, `Esc` to leave) |
+| `⌥R` | Resize a split or a floating window (`H` `J` `K` `L`; `Esc` or 8 s idle to leave) |
 | `⌥⇧Space` | Float the window, or put it back |
 | `⌥⇧-` / `⌥-` | Send the window to the scratchpad / show or hide it there |
 | `⌥M` | Fill the area under the tab bar; again to undo |
@@ -90,7 +90,7 @@ All of them, and an optional ergonomic set based on research, are in
 - Splits are two windows.
 - No workspaces: macOS's own spaces work as usual, and rifo lays out the windows of whichever
   space is showing.
-- Tabs are remembered across rifo restarts but not across a reboot, when every window is new.
+- Tabs are remembered across rifo restarts, but not across a reboot or logging out.
 - Keys, the always-floating apps and the terminal are set in code
   (`Sources/Rifo/App/Config.swift`). There is no config file yet.
 - With an ad hoc signature, Accessibility permission has to be granted again after each
@@ -110,6 +110,8 @@ All of them, and an optional ergonomic set based on research, are in
 
 ## Documentation Index
 
+- [State machines](./docs/state-machines.typ): every implicit state machine in the code, drawn,
+  with the weaknesses they expose (`typst compile docs/state-machines.typ`).
 - [Architecture](./docs/architecture.md): how rifo finds and lays out windows, keeps tabs,
   draws the bars and makes splits.
 - [Keymap](./docs/keymap.md): the default i3-style keys, and an optional ergonomic set with
@@ -129,7 +131,7 @@ All of them, and an optional ergonomic set based on research, are in
 | `Sources/Rifo/Support/` | Small extensions |
 | `Bundle/` | The app's `Info.plist` |
 | `Tests/RifoTests/` | Tab model rules, focus history, saving, bar size, splits, placement, screens (Swift Testing) |
-| `scripts/` | `install.sh`: build, install and restart; `package.sh`: build and sign `Rifo.app`; `check.sh`: everything CI checks; `test.sh`: the tests; `check-standards.py`: line, function and nesting limits |
+| `scripts/` | `install.sh`: build, install and restart; `package.sh`: build and sign `Rifo.app`; `check.sh`: everything CI checks; `test.sh`: the tests; `check-standards.py`: line, function and nesting limits; `crash-trace.sh`: the last crash, readable |
 | `.github/workflows/` | CI on every push and pull request; packages the app on `master` and releases it on `v*` tags |
 | `docs/` | Architecture and keymap |
 
@@ -162,11 +164,27 @@ sends that command to the running copy, for scripts and other launchers:
 rifo refresh | next | prev | recent | move-next | move-prev | split-side-by-side | split-stacked
      tab-1 … tab-9 | toggle-float | toggle-zoom | screen-next | screen-prev | close | new-terminal
      move-to-screen-next | move-to-screen-prev | resize | resize-done
-     scratchpad | move-to-scratchpad
+     scratchpad | move-to-scratchpad | debug-log | dump
 ```
 
 Messages and errors go to `~/Library/Logs/rifo.log`; what rifo remembers is in
 `~/Library/Application Support/Rifo/state.json`.
+
+## Debugging
+
+Everything goes to `~/Library/Logs/rifo.log`; at 1 MB it moves to `rifo.log.1`.
+
+```bash
+rifo debug-log            # trace every key, window event, focus change and move; again: off
+rifo dump                 # write down what rifo currently believes, to compare with the screen
+scripts/crash-trace.sh    # the last crash, with names, files and line numbers
+tail -f ~/Library/Logs/rifo.log
+```
+
+To report a problem: turn on `rifo debug-log`, make it happen, run `rifo dump`, then read the
+end of the log. After a crash, rifo's next start says so, with the stack trace just above it;
+macOS also keeps its own report in Console › Crash Reports. The log names apps, never window
+titles.
 
 ## CI and Releases
 

@@ -4,11 +4,15 @@ import AppKit
 enum RifoApp {
     // How often to look again while waiting for Accessibility permission.
     private static let permissionPollInterval: TimeInterval = 1
+    // Kept for the life of the process, or the signal source is cancelled.
+    nonisolated(unsafe) private static var terminationSource: DispatchSourceSignal?
 
     static func main() {
         if let argument = CommandLine.arguments.dropFirst().first { Launch.send(argument) }
         // Another instance already runs the tabs; leaving quietly lets login hooks rerun.
         guard Launch.acquireLock() else { exit(EXIT_SUCCESS) }
+        let session = SessionMarker(path: Config.sessionPath)
+        startDiagnostics(session)
 
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
@@ -20,6 +24,36 @@ enum RifoApp {
         controller.onResizeMode = { hotKeys.setResizeMode($0) }
         startWhenTrusted(controller, hotKeys)
         withExtendedLifetime((controller, hotKeys)) { app.run() }
+    }
+
+    private static func startDiagnostics(_ session: SessionMarker) {
+        CrashReporter.install(logPath: Config.logPath)
+        Log.info("started, pid \(getpid())")
+        if let started = session.begin(at: Date()) {
+            Log.warning(
+                "the run started \(started) ended without quitting: a crash or a forced kill. "
+                    + "Look above for a stack trace, or in Console › Crash Reports.")
+        }
+        // Quitting, logging out and `launchctl bootout` are not crashes: launchd and the
+        // system send SIGTERM, which is turned into an orderly end.
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler {
+            stop(session)
+            exit(EXIT_SUCCESS)
+        }
+        source.resume()
+        terminationSource = source
+        // Quit through AppKit, as at logout, which sends no SIGTERM first.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { _ in stop(session) }
+    }
+
+    private static func stop(_ session: SessionMarker) {
+        session.end()
+        Log.info("stopped")
+        Log.flush()
     }
 
     // Moving other apps' windows needs Accessibility permission. The first launch asks for it,

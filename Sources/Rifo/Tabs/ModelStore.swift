@@ -1,16 +1,25 @@
 import Foundation
 
 // Keeps the TabModel across rifo's own restarts, such as a reinstall. Windows keep their ids
-// until they close, so the saved ids match them up again; after a reboot every id is new and
-// nothing matches.
+// until they close, so the saved ids match them up again. Ids start over at each boot and
+// login, so the file records which one it was written in and is ignored in any other.
 struct ModelStore {
-    let path: String
+    private struct Saved: Codable {
+        let session: String
+        let model: TabModel
+    }
 
-    // Nil when there is no file or it cannot be read as a model, such as one damaged or from
-    // an older rifo: starting fresh is always safe.
+    let path: String
+    let session: String
+
+    // Nil when there is no file, it cannot be read as a model, such as one damaged or from an
+    // older rifo, or it is from another session: starting fresh is always safe.
     func load() -> TabModel? {
-        guard let data = FileManager.default.contents(atPath: path) else { return nil }
-        return try? JSONDecoder().decode(TabModel.self, from: data)
+        guard let data = FileManager.default.contents(atPath: path),
+            let saved = try? JSONDecoder().decode(Saved.self, from: data),
+            saved.session == session
+        else { return nil }
+        return saved.model
     }
 
     // Atomic, so a failure part way leaves the previous file whole.
@@ -18,6 +27,7 @@ struct ModelStore {
         let url = URL(fileURLWithPath: path)
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(model).write(to: url, options: .atomic)
+        let saved = Saved(session: session, model: model)
+        try JSONEncoder().encode(saved).write(to: url, options: .atomic)
     }
 }

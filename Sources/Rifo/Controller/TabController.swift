@@ -7,7 +7,7 @@ import AppKit
 final class TabController: NSObject {
     let strip = TabStrip()
     let watcher = WindowWatcher()
-    let store = ModelStore(path: Config.statePath)
+    let store = ModelStore(path: Config.statePath, session: LoginSession.id)
     var windows = WindowRegistry()
     var model = TabModel()
     var focus = FocusHistory()
@@ -21,16 +21,23 @@ final class TabController: NSObject {
     // The split last brought forward as a whole; see raiseFocusedSplit.
     var raisedSplit: Set<WindowID> = []
     var resizeMode = false {
-        didSet { onResizeMode?(resizeMode) }
+        didSet {
+            guard resizeMode != oldValue else { return }
+            onResizeMode?(resizeMode)
+        }
     }
     // The hotkeys hold resize mode's letters only while it is on; wired in RifoApp.
     var onResizeMode: ((Bool) -> Void)?
+    var resizeTimeout: DispatchWorkItem?
+    // A second look is due at windows just asked to move; see Placement.
+    var recheckPending = false
     private var refreshPending = false
     private var observers: [NSObjectProtocol] = []
 
     var focused: WindowID? { focus.current }
 
     func start() {
+        restoreLogLevel()
         observeCommands()
         observeScreens()
         strip.onSelect = { [weak self] id in self?.select(id) }
@@ -45,6 +52,10 @@ final class TabController: NSObject {
     }
 
     func handle(_ command: Command) {
+        // Before anything else, so that neither refreshes nor moves a window.
+        if command == .debugLog { return toggleDebugLog() }
+        if command == .dump { return dumpState() }
+        Log.debug("command \(command.rawValue)")
         // A key is a fresh request: windows that refused their frame are asked again, in case
         // what stopped them, such as another window manager, has gone.
         placement = Placement()
@@ -69,7 +80,11 @@ final class TabController: NSObject {
         displays = Display.current(barHeight: StripStyle.height)
         onScreen = WindowServer.windows()
         let anchor = focus.last
-        focus.reported(currentFocusReport(), at: now, exists: windows.contains)
+        let report = currentFocusReport()
+        focus.reported(report, at: now, exists: windows.contains)
+        if focus.current != anchor {
+            Log.debug("focus \(focus.current ?? "none") (macOS reports \(report ?? "none"))")
+        }
         onScreen.filter { isTabbed($0.id) }.forEach { windows.refreshTitle(of: $0.id) }
         assignScreens()
         if restore.endIfDue(at: now) { model.keepOnly(Set(windows.ids)) }
@@ -122,11 +137,14 @@ final class TabController: NSObject {
 
     private func perform(_ command: Command) {
         if let index = command.tabIndex { return focusTab(at: index) }
-        if command.resizeChange != nil { return resizeFocused(command) }
+        if command.resizeChange != nil {
+            restartResizeTimeout()
+            return resizeFocused(command)
+        }
         if command.splitIsStacked != nil { return toggleSplit(command) }
         switch command {
-        case .resize: resizeMode = true
-        case .resizeDone: resizeMode = false
+        case .resize: setResizeMode(!resizeMode)
+        case .resizeDone: setResizeMode(false)
         case .scratchpad: toggleScratchpad()
         case .moveToScratchpad: moveToScratchpad()
         case .recent: focusRecent()
@@ -144,11 +162,13 @@ final class TabController: NSObject {
     private func handle(_ event: WindowWatcher.Event) {
         switch event {
         case .appeared(let window, let app):
+            Log.debug("window \(window.id) appeared, \(app.bundleIdentifier ?? "unknown app")")
             adopt(window, of: app)
             DispatchQueue.main.asyncAfter(deadline: .now() + Config.newWindowDelay) {
                 [weak self] in self?.refresh()
             }
         case .gone(let id):
+            Log.debug("window \(id) gone")
             windows.remove(id)
             model.forget(id)
             focus.forget(id)
@@ -164,12 +184,13 @@ final class TabController: NSObject {
         // A remembered window keeps what it was, floating or not.
         guard !restore.remembers(window.id) else { return }
         let bundleID = app.bundleIdentifier ?? ""
+        Log.debug("window \(window.id) resizable=\(window.isResizable)")
         model.adopt(
             window.id,
             floats: Config.floatingApps.contains(bundleID) || !window.isResizable)
     }
 
-    private func render() {
+    func render() {
         let numbers = Dictionary(
             displays.map { ($0.id, $0.number) }, uniquingKeysWith: { first, _ in first })
         let tabWindows = model.order.ids.compactMap { id -> Window? in

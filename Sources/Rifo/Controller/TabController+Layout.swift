@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 extension TabController {
     // A tab stays on its screen until moved with a key. A window seen for the first time, or
@@ -25,12 +26,26 @@ extension TabController {
     // Every present tab fills its screen's tab area: a split shares it, and a filled window
     // takes it whole. Floating windows are left where they are, unless filled.
     func applyLayout() {
+        let now = Date()
         for window in onScreen {
             guard let target = target(for: window.id),
-                placement.needsMove(window.id, to: target, from: window.frame),
+                placement.needsMove(window.id, to: target, from: window.frame, at: now),
                 let entry = windows[window.id], !entry.window.isFullScreen
             else { continue }
+            Log.debug("move window \(window.id) from \(window.frame) to \(target)")
             entry.window.setFrame(target)
+            scheduleRecheck()
+        }
+    }
+
+    // An app that ignores a move sends no event, so rifo looks again itself.
+    private func scheduleRecheck() {
+        guard !recheckPending else { return }
+        recheckPending = true
+        let delay = Placement.settleTime + Config.refreshDelay
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self?.recheckPending = false
+            self?.refresh()
         }
     }
 

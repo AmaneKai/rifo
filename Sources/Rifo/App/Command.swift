@@ -32,6 +32,8 @@ enum Command: String, CaseIterable {
     case resizeDone = "resize-done"
     case scratchpad
     case moveToScratchpad = "move-to-scratchpad"
+    case debugLog = "debug-log"
+    case dump
 
     var offset: Int {
         switch self {

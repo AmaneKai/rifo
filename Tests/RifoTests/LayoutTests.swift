@@ -1,4 +1,5 @@
-import CoreGraphics
+// AppKit rather than Foundation, for Date: see ModelStoreTests.
+import AppKit
 import Testing
 
 @testable import Rifo
@@ -66,9 +67,21 @@ struct PlacementTests {
     // A terminal's frame after rounding its height to whole lines.
     private let rounded = CGRect(x: 0, y: 66, width: 1440, height: 820)
     private var placement = Placement()
+    private var now = Date(timeIntervalSinceReferenceDate: 0)
 
-    private mutating func moves(to target: CGRect, from actual: CGRect) -> Bool {
-        placement.needsMove("a", to: target, from: actual)
+    // One look at the window, `later` seconds after the one before.
+    private mutating func moves(
+        to target: CGRect, from actual: CGRect, later: TimeInterval = Placement.settleTime
+    ) -> Bool {
+        now += later
+        return placement.needsMove("a", to: target, from: actual, at: now)
+    }
+
+    // Asked, asked again, then given up on.
+    private mutating func refuse() {
+        _ = moves(to: target, from: rounded)
+        _ = moves(to: target, from: rounded)
+        _ = moves(to: target, from: rounded)
     }
 
     @Test mutating func aWindowAlreadyInPlaceStays() {
@@ -79,22 +92,27 @@ struct PlacementTests {
         #expect(moves(to: target, from: CGRect(x: 0, y: 30, width: 800, height: 600)))
     }
 
-    // Asking again would resize the terminal forever.
-    @Test mutating func aWindowRefusingTheSizeIsAskedOnlyOnce() {
+    @Test mutating func aSlowAppIsNotTakenToRefuse() {
         #expect(moves(to: target, from: rounded))
-        #expect(!moves(to: target, from: rounded))
-        #expect(!moves(to: target, from: rounded))
+        let soon = moves(to: target, from: rounded, later: 0.01)
+        let stillSoon = moves(to: target, from: rounded, later: 0.01)
+        #expect(!soon && !stillSoon)
+        #expect(moves(to: target, from: rounded))
+    }
+
+    // Asking again would resize the terminal forever.
+    @Test mutating func aWindowRefusingTheSizeIsAskedTwiceAndNoMore() {
+        let asked = (0..<5).map { _ in moves(to: target, from: rounded) }
+        #expect(asked == [true, true, false, false, false])
     }
 
     @Test mutating func aRefusingWindowDraggedAwayIsStillPutBack() {
-        _ = moves(to: target, from: rounded)
-        _ = moves(to: target, from: rounded)
+        refuse()
         #expect(moves(to: target, from: rounded.offsetBy(dx: 300, dy: 200)))
     }
 
     @Test mutating func aNewTargetIsAlwaysTried() {
-        _ = moves(to: target, from: rounded)
-        _ = moves(to: target, from: rounded)
+        refuse()
         #expect(moves(to: CGRect(x: 0, y: 66, width: 720, height: 834), from: rounded))
     }
 }

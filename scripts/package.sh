@@ -17,6 +17,9 @@ build_app() {
   mkdir -p "$APP/Contents/MacOS"
   install -m 644 "$ROOT/Bundle/Info.plist" "$APP/Contents/Info.plist"
   install -m 755 "$ROOT/.build/release/rifo" "$APP/Contents/MacOS/rifo"
+  # Debug symbols for this very build, which crash-trace.sh needs for line numbers.
+  rm -rf "$OUTPUT/rifo.dSYM"
+  ditto "$ROOT/.build/release/rifo.dSYM" "$OUTPUT/rifo.dSYM"
 }
 
 sign_app() {

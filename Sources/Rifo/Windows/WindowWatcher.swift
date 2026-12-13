@@ -34,15 +34,18 @@ final class WindowWatcher {
             center.addObserver(
                 forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
             ) { [weak self] _ in self?.rescan() },
-            center.addObserver(
-                forName: NSWorkspace.didActivateApplicationNotification, object: nil,
-                queue: .main
-            ) { [weak self] _ in self?.onEvent?(.changed) },
+            // Switching to an app that was given up on is another chance to watch it.
+            observeApps(NSWorkspace.didActivateApplicationNotification) { [weak self] app in
+                self?.watch(app, attempt: 0)
+                self?.onEvent?(.changed)
+            },
         ]
         for app in NSWorkspace.shared.runningApplications { watch(app, attempt: 0) }
     }
 
+    // Also tries again to watch apps that did not answer in time when they launched.
     func rescan() {
+        NSWorkspace.shared.runningApplications.forEach { watch($0, attempt: 0) }
         apps.values.forEach { $0.scan() }
         onEvent?(.changed)
     }
