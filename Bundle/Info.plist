@@ -6,6 +6,8 @@
 	<string>dev.rifo</string>
 	<key>CFBundleName</key>
 	<string>Rifo</string>
+	<key>CFBundleIconFile</key>
+	<string>Rifo</string>
 	<key>CFBundleExecutable</key>
 	<string>rifo</string>
 	<key>CFBundlePackageType</key>

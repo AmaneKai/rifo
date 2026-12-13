@@ -41,6 +41,8 @@ def package(output: pathlib.Path = PACKAGE_DIRECTORY) -> None:
     (app / "Contents" / "MacOS").mkdir(parents=True)
     shutil.copy(shell.ROOT / "Bundle" / "Info.plist", app / "Contents" / "Info.plist")
     shutil.copy(release / "rifo", app / "Contents" / "MacOS" / "rifo")
+    (app / "Contents" / "Resources").mkdir()
+    shutil.copy(shell.ROOT / "Bundle" / "Rifo.icns", app / "Contents" / "Resources" / "Rifo.icns")
     replace_tree(release / "rifo.dSYM", output / "rifo.dSYM")
     sign(app)
     print(app)

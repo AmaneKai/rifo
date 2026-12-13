@@ -1,4 +1,5 @@
 <div align="center">
+  <img src="./docs/logo.png" width="128" height="128" alt="Rifo logo: two pixel-art leaves" />
   <h1 align="center">Rifo</h1>
   <p> <i>leaf folio</i>: i3-style tabbed windows for macOS, drawn like part of macOS.</p>
 
@@ -152,7 +153,7 @@ nothing, and `~/Library/Logs/rifo.log` gives its number and what was wrong.
 | `Sources/Rifo/Settings/` | The config file: defaults, key names, reading and checking |
 | `Sources/Rifo/System/` | Global hotkeys, logging, crash reports |
 | `Sources/Rifo/Support/` | Small extensions |
-| `Bundle/` | The app's `Info.plist` |
+| `Bundle/` | The app's `Info.plist`, icon (`Rifo.icns`) and the leaf it is drawn from |
 | `Tests/RifoTests/` | Tab model rules, focus history, saving, bar size, splits, placement, screens (Swift Testing) |
 | `dev`, `tools/` | `./dev`, the one command for checking, testing, packaging, installing and reading crashes |
 | `.github/workflows/` | CI on every push and pull request; packages the app on `master` and releases it on `v*` tags |
