@@ -17,6 +17,13 @@ extension TabController {
         // Through env, so the config file may name a program without its full path.
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = settings.terminal.map { ($0 as NSString).expandingTildeInPath }
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        process.terminationHandler = { finished in
+            guard finished.terminationStatus != 0 else { return }
+            Log.error("terminal exited with status \(finished.terminationStatus)")
+        }
         do {
             try process.run()
         } catch {

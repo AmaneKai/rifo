@@ -17,7 +17,7 @@ extension TabController {
 
     func split(_ choice: SplitChoice) {
         let ids = [choice.anchorID, choice.partnerID]
-        guard ids.allSatisfy(isTabbed),
+        guard ids.allSatisfy({ isTabbed($0) && isPresent($0) }),
             model.split(choice.anchorID, with: choice.partnerID, isStacked: choice.isStacked)
         else { return }
         raisedSplit = []

@@ -14,6 +14,7 @@ extension TabController {
         resizeTimeout = nil
         guard resizeMode else { return }
         let work = DispatchWorkItem { [weak self] in
+            self?.resizeTimeout = nil
             self?.resizeMode = false
             self?.render()
         }

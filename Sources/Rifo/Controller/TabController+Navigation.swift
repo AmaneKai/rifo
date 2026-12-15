@@ -48,12 +48,10 @@ extension TabController {
     // ⌥, and ⌥.: the tab showing on the next screen that has tabs, wrapping around.
     func focusScreen(by offset: Int) {
         let ordered = Display.ordered(displays)
-        guard ordered.count > 1, offset != 0 else { return }
-        let start = ordered.firstIndex { $0.id == focusedDisplay } ?? 0
-        for step in 1..<ordered.count {
-            guard let display = ordered.element(wrapping: start + offset * step),
-                let shown = shownWindow(on: display.id)
-            else { continue }
+        for displayID in Self.screenCandidateOrder(
+            in: ordered, focusedDisplay: focusedDisplay, offset: offset)
+        {
+            guard let shown = shownWindow(on: displayID) else { continue }
             return focusWindow(shown)
         }
     }
@@ -61,10 +59,29 @@ extension TabController {
     // ⌥1 … ⌥9.
     func focusTab(at index: Int) {
         let tabs = visibleTabs()
-        guard tabs.indices.contains(index), let entryID = tabs[index].members.first?.id else {
-            return
-        }
+        guard tabs.indices.contains(index),
+            let entryID = Self.targetMember(
+                of: tabs[index], focused: focused, frontToBack: onScreen.map(\.id))
+        else { return }
         focusWindow(entryID)
+    }
+
+    static func screenCandidateOrder(
+        in ordered: [Display], focusedDisplay: CGDirectDisplayID?, offset: Int
+    ) -> [CGDirectDisplayID] {
+        guard ordered.count > 1, offset != 0 else { return [] }
+        let current = ordered.firstIndex { $0.id == focusedDisplay }
+        let start = current ?? 0
+        let steps = current == nil ? 0..<ordered.count : 1..<ordered.count
+        return steps.compactMap { ordered.element(wrapping: start + offset * $0)?.id }
+    }
+
+    static func targetMember(
+        of tab: Tab, focused: WindowID?, frontToBack: [WindowID]
+    ) -> WindowID? {
+        if let focused, tab.contains(focused) { return focused }
+        let frontmost = frontToBack.first { tab.contains($0) }
+        return tab.shownMember(selectedID: frontmost)?.id
     }
 
     // Back to the previous window, wherever it is; pressing it again returns, like cmd+tab

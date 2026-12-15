@@ -14,6 +14,9 @@ final class TabController: NSObject {
     var placement = Placement()
     var restore = RestoreWait()
     var lastSaved: TabModel?
+    var lastFailedSave: TabModel?
+    var pendingMinimize: [WindowID: Date] = [:]
+    var pickerPending = false
     var displays: [Display] = []
     // The window server's view, front to back: what is on the current space, and where.
     var onScreen: [OnScreenWindow] = []
@@ -36,11 +39,18 @@ final class TabController: NSObject {
     // A second look is due at windows just asked to move; see Placement.
     var recheckPending = false
     private var refreshPending = false
-    private var observers: [NSObjectProtocol] = []
+    private var started = false
+    private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
 
     var focused: WindowID? { focus.current }
 
+    deinit {
+        for (center, token) in observers { center.removeObserver(token) }
+    }
+
     func start() {
+        guard !started else { return }
+        started = true
         restoreLogLevel()
         loadSettings()
         observeCommands()
@@ -65,6 +75,7 @@ final class TabController: NSObject {
         // what stopped them, such as another window manager, has gone.
         placement = Placement()
         refresh()
+        if command == .refresh { return }
         perform(command)
         refresh()
     }
@@ -84,20 +95,28 @@ final class TabController: NSObject {
         let now = Date()
         displays = Display.current(barHeight: StripStyle.height)
         onScreen = WindowServer.windows()
+        pendingMinimize = pendingMinimize.filter { id, until in
+            isPresent(id) && now < until
+        }
         let anchor = focus.last
+        let previousFocus = focus.current
         let report = currentFocusReport()
         focus.reported(report, at: now, exists: windows.contains)
-        if focus.current != anchor {
+        if focus.current != previousFocus {
             Log.debug("focus \(focus.current ?? "none") (macOS reports \(report ?? "none"))")
         }
         onScreen.filter { isTabbed($0.id) }.forEach { windows.refreshTitle(of: $0.id) }
         assignScreens()
         if restore.endIfDue(at: now) { model.keepOnly(Set(windows.ids)) }
-        let splittable = model.windowIDs.filter { isTabbed($0) || isAwaited($0) }
+        let splittable = model.windowIDs.filter { isTabbed($0) || isAwaited($0, at: now) }
         model.undoSplits(keeping: splittable)
-        model.syncOrder(
-            with: tabbedIDs() + model.order.ids.filter(isAwaited), insertingAfter: anchor)
-        if let focused, let display = displayOf(focused) { focusedDisplay = display.id }
+        let awaitedOrder = model.order.ids.filter { isAwaited($0, at: now) }
+        model.syncOrder(with: tabbedIDs() + awaitedOrder, insertingAfter: anchor)
+        if let focused, let display = displayOf(focused) {
+            focusedDisplay = display.id
+        } else if !displays.contains(where: { $0.id == focusedDisplay }) {
+            focusedDisplay = displays.first?.id
+        }
         applyLayout()
         raiseFocusedSplit()
         render()
@@ -136,18 +155,19 @@ final class TabController: NSObject {
         windows.contains(id) && !model.isFloating(id)
     }
 
-    func isAwaited(_ id: WindowID) -> Bool {
-        restore.awaits(id, at: Date(), isFound: windows.contains(id))
+    func isAwaited(_ id: WindowID, at now: Date) -> Bool {
+        restore.awaits(id, at: now, isFound: windows.contains(id))
     }
 
     private func perform(_ command: Command) {
-        if let index = command.tabIndex { return focusTab(at: index) }
-        if command.resizeChange != nil {
-            restartResizeTimeout()
-            return resizeFocused(command)
-        }
-        if command.splitIsStacked != nil { return toggleSplit(command) }
         switch command {
+        case .tab1, .tab2, .tab3, .tab4, .tab5, .tab6, .tab7, .tab8, .tab9:
+            if let index = command.tabIndex { focusTab(at: index) }
+        case .resizeWider, .resizeNarrower, .resizeTaller, .resizeShorter:
+            restartResizeTimeout()
+            resizeFocused(command)
+        case .splitSideBySide, .splitStacked:
+            toggleSplit(command)
         case .resize: setResizeMode(!resizeMode)
         case .resizeDone: setResizeMode(false)
         case .reloadConfig: loadSettings()
@@ -161,7 +181,7 @@ final class TabController: NSObject {
         case .toggleZoom: toggleFill()
         case .screenNext, .screenPrev: focusScreen(by: command.offset)
         case .moveToScreenNext, .moveToScreenPrev: moveFocusedToScreen(by: command.offset)
-        default: break
+        case .refresh, .debugLog, .dump: break
         }
     }
 
@@ -179,6 +199,7 @@ final class TabController: NSObject {
             model.forget(id)
             focus.forget(id)
             placement.forget(id)
+            pendingMinimize[id] = nil
         case .changed:
             break
         }
@@ -191,9 +212,8 @@ final class TabController: NSObject {
         guard !restore.remembers(window.id) else { return }
         let bundleID = app.bundleIdentifier ?? ""
         Log.debug("window \(window.id) resizable=\(window.isResizable)")
-        model.adopt(
-            window.id,
-            floats: settings.floatingApps.contains(bundleID) || !window.isResizable)
+        let floatsByApp = !bundleID.isEmpty && settings.floatingApps.contains(bundleID)
+        model.adopt(window.id, floats: floatsByApp || !window.isResizable)
     }
 
     func render() {
@@ -213,12 +233,26 @@ final class TabController: NSObject {
     }
 
     private func currentFocusReport() -> WindowID? {
-        AX.focusedWindow().flatMap(AX.windowID).flatMap { windows.contains($0) ? $0 : nil }
+        AX.focusedWindow().flatMap(AX.windowID).flatMap {
+            windows.contains($0) && pendingMinimize[$0] == nil ? $0 : nil
+        }
     }
 
     // Oldest window first, so windows found together keep the order they opened in.
     private func tabbedIDs() -> [WindowID] {
-        windows.ids.filter(isTabbed).sorted { (Int($0) ?? 0) < (Int($1) ?? 0) }
+        Self.sortedWindowIDs(windows.ids.filter(isTabbed))
+    }
+
+    static func sortedWindowIDs<S: Sequence>(_ ids: S) -> [WindowID]
+    where S.Element == WindowID {
+        ids.sorted { lhs, rhs in
+            switch (Int(lhs), Int(rhs)) {
+            case let (l?, r?): l < r
+            case (_?, nil): true
+            case (nil, _?): false
+            case (nil, nil): lhs < rhs
+            }
+        }
     }
 
     private func observeCommands() {
@@ -227,19 +261,20 @@ final class TabController: NSObject {
             let observer = center.addObserver(
                 forName: command.notificationName, object: nil, queue: .main
             ) { [weak self] _ in self?.handle(command) }
-            observers.append(observer)
+            observers.append((center, observer))
         }
     }
 
     // A display change asks every window for its new frame afresh.
     private func observeScreens() {
-        let observer = NotificationCenter.default.addObserver(
+        let center = NotificationCenter.default
+        let observer = center.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil,
             queue: .main
         ) { [weak self] _ in
             self?.placement = Placement()
             self?.scheduleRefresh()
         }
-        observers.append(observer)
+        observers.append((center, observer))
     }
 }

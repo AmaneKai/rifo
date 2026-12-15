@@ -2,20 +2,27 @@ import AppKit
 
 extension TabController {
     func openSplitPicker(isStacked: Bool) {
+        guard !pickerPending else { return }
         let tabbed = tabWindows(on: focusedDisplay)
         guard let anchorID = focused, tabbed.contains(where: { $0.id == anchorID }) else { return }
         let entries = tabbed.filter { $0.id != anchorID }
         guard !entries.isEmpty else { return }
+        setResizeMode(false)
+        pickerPending = true
         let heading = isStacked ? "Split Stacked With" : "Split Side by Side With"
         // After the key press finishes: a menu tracks the mouse in a loop of its own.
-        DispatchQueue.main.async {
-            self.showPicker(heading, entries, anchorID: anchorID, isStacked: isStacked)
+        DispatchQueue.main.async { [weak self] in
+            self?.showPicker(heading, anchorID: anchorID, isStacked: isStacked)
         }
     }
 
-    private func showPicker(
-        _ heading: String, _ entries: [Window], anchorID: WindowID, isStacked: Bool
-    ) {
+    private func showPicker(_ heading: String, anchorID: WindowID, isStacked: Bool) {
+        defer { pickerPending = false }
+        guard isTabbed(anchorID) else { return }
+        let tabbed = tabWindows(on: model.screen(of: anchorID) ?? focusedDisplay)
+        guard tabbed.contains(where: { $0.id == anchorID }) else { return }
+        let entries = tabbed.filter { $0.id != anchorID }
+        guard !entries.isEmpty else { return }
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(NSMenuItem.sectionHeader(title: heading))

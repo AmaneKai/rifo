@@ -12,11 +12,13 @@ extension TabController {
 
     // Written only when something changed, which most refreshes do not.
     func saveModel() {
-        guard model != lastSaved else { return }
+        guard model != lastSaved, model != lastFailedSave else { return }
         do {
             try store.save(model)
             lastSaved = model
+            lastFailedSave = nil
         } catch {
+            lastFailedSave = model
             Log.error("cannot save state: \(error.localizedDescription)")
         }
     }

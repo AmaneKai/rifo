@@ -26,7 +26,7 @@ extension TabController {
         for split in model.splits {
             Log.info("split \(split.ids) stacked=\(split.isStacked) ratio=\(split.ratio)")
         }
-        windows.ids.sorted().forEach(dumpWindow)
+        Self.sortedWindowIDs(windows.ids).forEach(dumpWindow)
         Log.info("=== end of dump ===")
     }
 

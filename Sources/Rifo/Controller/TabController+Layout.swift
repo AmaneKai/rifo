@@ -5,6 +5,7 @@ extension TabController {
     // A tab stays on its screen until moved with a key. A window seen for the first time, or
     // whose screen went away, joins the screen it is on, which macOS picks when a display goes.
     func assignScreens() {
+        guard !displays.isEmpty else { return }
         let liveDisplays = Set(displays.map(\.id))
         for window in onScreen where windows.contains(window.id) {
             if let display = model.screen(of: window.id), liveDisplays.contains(display) {
@@ -28,9 +29,9 @@ extension TabController {
     func applyLayout() {
         let now = Date()
         for window in onScreen {
-            guard let target = target(for: window.id),
-                placement.needsMove(window.id, to: target, from: window.frame, at: now),
-                let entry = windows[window.id], !entry.window.isFullScreen
+            guard let entry = windows[window.id], !entry.window.isFullScreen,
+                let target = target(for: window.id),
+                placement.needsMove(window.id, to: target, from: window.frame, at: now)
             else { continue }
             Log.debug("move window \(window.id) from \(window.frame) to \(target)")
             entry.window.setFrame(target)
@@ -54,8 +55,8 @@ extension TabController {
     // the whole split forward; raisedSplit stops the focus changes this causes from
     // triggering it again.
     func raiseFocusedSplit() {
-        guard let focusedID = focused, let split = model.split(containing: focusedID),
-            split.ids.allSatisfy(isPresent)
+        guard let focusedID = focused, let display = displayOf(focusedID),
+            let split = model.split(containing: focusedID), isWhole(split, on: display.id)
         else {
             raisedSplit = []
             return
@@ -64,6 +65,7 @@ extension TabController {
         raisedSplit = Set(split.ids)
         for id in split.ids where id != focusedID { windows[id]?.window.focus() }
         windows[focusedID]?.window.focus()
+        focus.requested(focusedID, trustedUntil: Date() + Config.focusSettleTime)
     }
 
     private func target(for id: WindowID) -> CGRect? {

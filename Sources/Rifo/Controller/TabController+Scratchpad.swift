@@ -1,7 +1,11 @@
+import Foundation
+
 // i3's scratchpad: windows sent away with ⌥⇧- and called back over everything with ⌥-, such as
 // a quick terminal or a music player. They float, and wait minimised: a window moved off
 // screen instead would be stranded there if rifo stopped.
 extension TabController {
+    private static let minimizeSettleTime: TimeInterval = 1.0
+
     // ⌥⇧-: out of the tabs and out of sight.
     func moveToScratchpad() {
         guard let id = focused, let entry = windows[id] else { return }
@@ -10,28 +14,45 @@ extension TabController {
         model.sendToScratchpad(id)
         placement.forget(id)
         if wasTabbed, let display {
-            entry.window.setFrame(display.centered(scale: settings.floatScale))
+            entry.window.setFrame(centeredFloatingFrame(on: display))
         }
-        entry.window.setMinimized(true)
+        minimizeScratchpad(id, entry: entry)
     }
 
     // ⌥-: hides the scratchpad window showing when it has focus, focuses it when it has not,
     // and otherwise shows the next one in the middle of the focused screen.
     func toggleScratchpad() {
-        if let shown = model.scratchpad.first(where: isPresent) {
+        if let shown = shownScratchpadWindow() {
             guard shown == focused else { return focusWindow(shown) }
-            windows[shown]?.window.setMinimized(true)
+            if let entry = windows[shown] { minimizeScratchpad(shown, entry: entry) }
             return
         }
-        guard let next = model.takeNextScratchpadWindow(), let entry = windows[next] else {
-            return
-        }
+        guard let (next, entry) = nextLiveScratchpadEntry() else { return }
+        pendingMinimize[next] = nil
         let display = displays.first { $0.id == focusedDisplay } ?? displays.first
-        let frame = display?.centered(scale: settings.floatScale)
+        let frame = display.map { centeredFloatingFrame(on: $0) }
         // Placed before and after coming back: some apps restore their old frame as they do.
         if let frame { entry.window.setFrame(frame) }
         entry.window.setMinimized(false)
         if let frame { entry.window.setFrame(frame) }
         focusWindow(next)
+    }
+
+    private func shownScratchpadWindow() -> WindowID? {
+        model.scratchpad.first { isPresent($0) && pendingMinimize[$0] == nil }
+    }
+
+    private func minimizeScratchpad(_ id: WindowID, entry: WindowRegistry.Entry) {
+        pendingMinimize[id] = Date() + Self.minimizeSettleTime
+        if id == focused { focus.forget(id) }
+        entry.window.setMinimized(true)
+    }
+
+    private func nextLiveScratchpadEntry() -> (id: WindowID, entry: WindowRegistry.Entry)? {
+        for _ in 0..<model.scratchpad.count {
+            guard let next = model.takeNextScratchpadWindow() else { return nil }
+            if let entry = windows[next] { return (next, entry) }
+        }
+        return nil
     }
 }

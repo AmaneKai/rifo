@@ -16,9 +16,14 @@ extension TabController {
 
     private func moveFloating(_ id: WindowID, to target: Display) {
         guard let entry = windows[id] else { return }
-        let size = entry.window.frame?.size ?? target.centered(scale: settings.floatScale).size
-        let origin = CGPoint(
-            x: target.tileArea.midX - size.width / 2, y: target.tileArea.midY - size.height / 2)
-        entry.window.setFrame(CGRect(origin: origin, size: size))
+        if model.isFilled(id) {
+            model.fill(id, returningTo: centeredFloatingFrame(on: target))
+            placement.forget(id)
+            entry.window.setFrame(target.tileArea)
+        } else {
+            entry.window.setFrame(
+                centeredFloatingFrame(on: target, size: entry.window.frame?.size))
+        }
+        focusedDisplay = target.id
     }
 }

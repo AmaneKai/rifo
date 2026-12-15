@@ -1,6 +1,25 @@
 import CoreGraphics
 
 extension TabController {
+    private static let minFloatingSize: CGFloat = 100
+
+    func centeredFloatingFrame(on display: Display, size: CGSize? = nil) -> CGRect {
+        guard let size else { return display.centered(scale: settings.floatScale) }
+        return Self.centeredFrame(size: size, in: display.tileArea)
+    }
+
+    static func centeredFrame(size: CGSize, in area: CGRect) -> CGRect {
+        let maxW = max(area.width, 0)
+        let maxH = max(area.height, 0)
+        let width = size.width.isFinite ? min(max(size.width, 0), maxW) : maxW
+        let height = size.height.isFinite ? min(max(size.height, 0), maxH) : maxH
+        let rawX = (area.midX - width / 2).rounded()
+        let rawY = (area.midY - height / 2).rounded()
+        let x = min(max(rawX, area.minX), area.maxX - width)
+        let y = min(max(rawY, area.minY), area.maxY - height)
+        return CGRect(origin: CGPoint(x: x, y: y), size: CGSize(width: width, height: height))
+    }
+
     // ⌥⇧Space: out of the tabs to float freely, shrunk so it visibly floats, or back in right
     // after the tab it floated over.
     func toggleFloat() {
@@ -12,7 +31,7 @@ extension TabController {
         model.float(id)
         placement.forget(id)
         guard let display else { return }
-        entry.window.setFrame(display.centered(scale: settings.floatScale))
+        entry.window.setFrame(centeredFloatingFrame(on: display))
     }
 
     // ⌥M: the window takes its screen's whole tab area, over everything there, until pressed
@@ -21,7 +40,7 @@ extension TabController {
         guard let id = focused, let entry = windows[id] else { return }
         placement.forget(id)
         guard !model.isFilled(id) else {
-            guard let frame = model.unfill(id) else { return }
+            guard let frame = model.unfill(id) ?? fallbackUnfillFrame(for: id) else { return }
             return entry.window.setFrame(frame)
         }
         model.fill(id, returningTo: entry.window.frame)
@@ -31,9 +50,9 @@ extension TabController {
     // Resize mode: a split's divider moves, or a floating window's edge. Tabs on their own
     // always fill the screen, so there is nothing to resize.
     func resizeFocused(_ command: Command) {
-        guard let id = focused, let direction = command.resizeChange, let entry = windows[id] else {
-            return
-        }
+        guard let id = focused, !model.isFilled(id), let direction = command.resizeChange,
+            let entry = windows[id]
+        else { return }
         let step = CGFloat(settings.resizeStep)
         let change = (width: direction.width * step, height: direction.height * step)
         guard !model.isFloating(id) else {
@@ -44,12 +63,17 @@ extension TabController {
         model.resizeSplit(containing: id, by: points, in: area)
     }
 
-    // Never below one step on either side, so a window cannot be shrunk out of reach.
+    private func fallbackUnfillFrame(for id: WindowID) -> CGRect? {
+        guard model.isFloating(id), let display = displayOf(id) else { return nil }
+        return centeredFloatingFrame(on: display)
+    }
+
+    // Never below a reachable size on either side, so a window cannot be shrunk out of reach.
     private func resizeFloating(_ window: AXWindow, by change: (width: CGFloat, height: CGFloat)) {
         guard !model.isFilled(window.id), let frame = window.frame else { return }
         let size = CGSize(
-            width: max(frame.width + change.width, settings.resizeStep),
-            height: max(frame.height + change.height, settings.resizeStep))
+            width: max(frame.width + change.width, Self.minFloatingSize),
+            height: max(frame.height + change.height, Self.minFloatingSize))
         window.setFrame(CGRect(origin: frame.origin, size: size))
     }
 }
