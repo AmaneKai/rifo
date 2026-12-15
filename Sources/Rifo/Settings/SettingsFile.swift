@@ -53,8 +53,12 @@ struct SettingsFile {
     }
 
     private static func read(_ line: String, into settings: inout Settings) throws {
-        guard var words = ConfigLine.words(line) else {
-            throw Problem(message: "a quote is not closed")
+        var words: [String]
+        switch ConfigLine.parse(line) {
+        case .success(let parsed): words = parsed
+        case .failure(.unclosedQuote): throw Problem(message: "a quote is not closed")
+        case .failure(.trailingBackslash):
+            throw Problem(message: "line ends with a trailing backslash")
         }
         guard !words.isEmpty else { return }
         let name = words.removeFirst()
@@ -69,12 +73,18 @@ struct SettingsFile {
     ) throws {
         switch keyword {
         case .terminal:
-            guard !words.isEmpty else { throw Problem(message: "terminal needs a command") }
+            guard let program = words.first, !program.isEmpty else {
+                throw Problem(message: "terminal needs a command")
+            }
             settings.terminal = words
-        case .float: settings.floatingApps.insert(try single(words, keyword))
-        case .unfloat: settings.floatingApps.remove(try single(words, keyword))
-        case .bind: try bind(words, in: &settings.keys, needsModifier: true)
-        case .resizeBind: try bind(words, in: &settings.resizeKeys, needsModifier: false)
+        case .float: settings.floatingApps.insert(try bundleID(words, keyword))
+        case .unfloat: settings.floatingApps.remove(try bundleID(words, keyword))
+        case .bind:
+            try bind(
+                words, in: &settings.keys, conflicting: settings.resizeKeys, needsModifier: true)
+        case .resizeBind:
+            try bind(
+                words, in: &settings.resizeKeys, conflicting: settings.keys, needsModifier: false)
         case .unbind: settings.keys[try chord(single(words, keyword))] = nil
         case .resizeUnbind: settings.resizeKeys[try chord(single(words, keyword))] = nil
         case .floatScale:
@@ -87,7 +97,8 @@ struct SettingsFile {
     }
 
     private static func bind(
-        _ words: [String], in keys: inout [KeyChord: Command], needsModifier: Bool
+        _ words: [String], in keys: inout [KeyChord: Command],
+        conflicting otherKeys: [KeyChord: Command], needsModifier: Bool
     ) throws {
         guard words.count == 2 else { throw Problem(message: "expected a key and a command") }
         let chord = try chord(words[0])
@@ -98,12 +109,25 @@ struct SettingsFile {
         guard let command = Command(rawValue: words[1]) else {
             throw Problem(message: "unknown command \"\(words[1])\"")
         }
+        if let existing = otherKeys[chord] {
+            let table = needsModifier ? "resize-bind" : "bind"
+            throw Problem(
+                message: "\"\(words[0])\" is already bound to \(existing.rawValue) in \(table)")
+        }
         keys[chord] = command
     }
 
     private static func chord(_ name: String) throws -> KeyChord {
         guard let chord = KeyChord(name) else { throw Problem(message: "unknown key \"\(name)\"") }
         return chord
+    }
+
+    private static func bundleID(_ words: [String], _ keyword: Keyword) throws -> String {
+        let value = try single(words, keyword)
+        guard !value.isEmpty else {
+            throw Problem(message: "\(keyword.rawValue) needs a bundle id")
+        }
+        return value
     }
 
     private static func single(_ words: [String], _ keyword: Keyword) throws -> String {

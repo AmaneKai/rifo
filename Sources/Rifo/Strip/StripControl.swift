@@ -32,7 +32,7 @@ final class StripControl: NSSegmentedControl {
     func show(_ content: ScreenTabs?) {
         tabs = content?.tabs ?? []
         selectedID = content?.selectedID
-        segmentCount = tabs.count
+        if segmentCount != tabs.count { segmentCount = tabs.count }
         for (index, tab) in tabs.enumerated() {
             setLabel(tab.title, forSegment: index)
             let shown = tab.shownMember(selectedID: selectedID)

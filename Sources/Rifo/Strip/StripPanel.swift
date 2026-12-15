@@ -4,8 +4,8 @@ import AppKit
 // window being switched to, and rifo never makes a tab of a window that is not standard.
 final class StripPanel: NSPanel {
     let control = StripControl()
+    let capsule: NSView
     private let content: StripContent
-    private let capsule: NSView
 
     init(screen: NSScreen) {
         content = StripContent(control: control)
@@ -46,6 +46,7 @@ final class StripPanel: NSPanel {
         control.show(tabs)
         content.showMode(mode)
         capsule.isHidden = (tabs?.tabs.isEmpty ?? true) && mode == nil
+        ignoresMouseEvents = capsule.isHidden
         alphaValue = tabs?.isFocused == true || mode != nil ? 1 : StripStyle.unfocusedAlpha
     }
 
@@ -70,11 +71,22 @@ final class StripPanel: NSPanel {
         material.material = .headerView
         material.blendingMode = .behindWindow
         material.state = .active
-        material.wantsLayer = true
-        material.layer?.cornerRadius = radius
-        material.layer?.masksToBounds = true
+        material.maskImage = pillMask(radius: radius)
         content.frame = material.bounds
         material.addSubview(content)
         return material
+    }
+
+    // Stretchable 3-part pill mask so NSVisualEffectView rounds its backdrop blur cleanly.
+    static func pillMask(radius: CGFloat) -> NSImage {
+        let size = NSSize(width: radius * 2 + 2, height: radius * 2)
+        let image = NSImage(size: size, flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: 0, left: radius, bottom: 0, right: radius)
+        image.resizingMode = .stretch
+        return image
     }
 }

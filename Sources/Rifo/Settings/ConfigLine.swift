@@ -2,6 +2,11 @@
 // single quotes keep everything, double quotes allow \" and \\, and a # that starts a word
 // begins a comment.
 enum ConfigLine {
+    enum ParseError: Error, Equatable {
+        case unclosedQuote
+        case trailingBackslash
+    }
+
     private struct Splitter {
         var words: [String] = []
         // Nil between words; an empty string inside one, so '' is a word.
@@ -57,14 +62,19 @@ enum ConfigLine {
         }
     }
 
-    // Nil when a quote is never closed or the line ends in a lone backslash.
-    static func words(_ line: String) -> [String]? {
+    static func parse(_ line: String) -> Result<[String], ParseError> {
         var splitter = Splitter()
         for character in line {
             guard splitter.read(character) else { break }
         }
-        guard splitter.quote == nil, !splitter.escaped else { return nil }
+        if splitter.quote != nil { return .failure(.unclosedQuote) }
+        if splitter.escaped { return .failure(.trailingBackslash) }
         splitter.end()
-        return splitter.words
+        return .success(splitter.words)
+    }
+
+    // Nil when a quote is never closed or the line ends in a lone backslash.
+    static func words(_ line: String) -> [String]? {
+        try? parse(line).get()
     }
 }
