@@ -4,23 +4,26 @@ import AppKit
 enum RifoApp {
     // How often to look again while waiting for Accessibility permission.
     private static let permissionPollInterval: TimeInterval = 1
-    // Kept for the life of the process, or the signal source is cancelled.
-    nonisolated(unsafe) private static var terminationSource: DispatchSourceSignal?
+    // Kept for the life of the process, or the signal sources are cancelled.
+    nonisolated(unsafe) private static var signalSources: [DispatchSourceSignal] = []
 
     static func main() {
         if let argument = CommandLine.arguments.dropFirst().first { Launch.send(argument) }
         // Another instance already runs the tabs; leaving quietly lets login hooks rerun.
         guard Launch.acquireLock() else { exit(EXIT_SUCCESS) }
+        AX.configure()
         let session = SessionMarker(path: Config.sessionPath)
         startDiagnostics(session)
 
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let controller = TabController()
-        let hotKeys = HotKeyCenter { controller.handle($0) }
+        let hotKeys = HotKeyCenter { [weak controller] in controller?.handle($0) }
         // Each needs the other, so both directions are wired here, once, before either starts.
-        controller.onResizeMode = { hotKeys.setResizeMode($0) }
-        controller.onSettingsChange = { hotKeys.bind(keys: $0.keys, resizeKeys: $0.resizeKeys) }
+        controller.onResizeMode = { [weak hotKeys] in hotKeys?.setResizeMode($0) }
+        controller.onSettingsChange = { [weak hotKeys] in
+            hotKeys?.bind(keys: $0.keys, resizeKeys: $0.resizeKeys)
+        }
         startWhenTrusted(controller, hotKeys)
         withExtendedLifetime((controller, hotKeys)) { app.run() }
     }
@@ -34,15 +37,17 @@ enum RifoApp {
                     + "Look above for a stack trace, or in Console › Crash Reports.")
         }
         // Quitting, logging out and `launchctl bootout` are not crashes: launchd and the
-        // system send SIGTERM, which is turned into an orderly end.
-        signal(SIGTERM, SIG_IGN)
-        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-        source.setEventHandler {
-            stop(session)
-            exit(EXIT_SUCCESS)
+        // system send SIGTERM (and terminals send SIGINT/SIGHUP) for an orderly end.
+        signalSources = [SIGTERM, SIGINT, SIGHUP].map { sig in
+            signal(sig, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            source.setEventHandler {
+                stop(session)
+                exit(EXIT_SUCCESS)
+            }
+            source.resume()
+            return source
         }
-        source.resume()
-        terminationSource = source
         // Quit through AppKit, as at logout, which sends no SIGTERM first.
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main

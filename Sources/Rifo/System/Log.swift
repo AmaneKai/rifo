@@ -10,8 +10,11 @@ enum Log {
     }
 
     // Past this size, the log moves to rifo.log.1 and starts empty.
-    private static let maxFileSize = 1024 * 1024
+    private static let maxFileSize: Int64 = 1024 * 1024
     private static let queue = DispatchQueue(label: "dev.rifo.log")
+    // Confined to `queue`.
+    private static let timestampFormatter = ISO8601DateFormatter()
+    nonisolated(unsafe) private static var bytesWritten: Int64 = 0
     private static let file: FileHandle? = openFile()
     private static let writesToTerminal = isatty(STDERR_FILENO) != 0
 
@@ -37,11 +40,20 @@ enum Log {
     }
 
     private static func write(_ level: Level, _ message: String) {
-        let line = "\(ISO8601DateFormatter().string(from: Date())) [\(level.rawValue)] \(message)\n"
+        let timestamp = Date()
         queue.async {
-            file?.write(Data(line.utf8))
-            if writesToTerminal { FileHandle.standardError.write(Data(line.utf8)) }
+            let stamp = timestampFormatter.string(from: timestamp)
+            let data = Data("\(stamp) [\(level.rawValue)] \(message)\n".utf8)
+            writeToFile(data)
+            if writesToTerminal { try? FileHandle.standardError.write(contentsOf: data) }
         }
+    }
+
+    private static func writeToFile(_ data: Data) {
+        guard let file else { return }
+        guard (try? file.write(contentsOf: data)) != nil else { return }
+        bytesWritten += Int64(data.count)
+        rotateIfLarge(Config.logPath, file.fileDescriptor)
     }
 
     // Appending, never seeking: the launch agent's stderr writes to the same file, and both
@@ -52,18 +64,24 @@ enum Log {
         try? FileManager.default.createDirectory(
             atPath: (path as NSString).deletingLastPathComponent,
             withIntermediateDirectories: true)
-        let descriptor = open(path, O_WRONLY | O_APPEND | O_CREAT, Config.logFileMode)
+        let descriptor = open(
+            path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, Config.logFileMode)
         guard descriptor >= 0 else { return nil }
+        var status = stat()
+        if fstat(descriptor, &status) == 0 {
+            bytesWritten = Int64(status.st_size)
+        }
         rotateIfLarge(path, descriptor)
         return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 
     private static func rotateIfLarge(_ path: String, _ descriptor: Int32) {
-        var status = stat()
-        guard fstat(descriptor, &status) == 0, status.st_size > maxFileSize else { return }
+        guard bytesWritten > maxFileSize else { return }
         let previous = path + ".1"
         try? FileManager.default.removeItem(atPath: previous)
-        try? FileManager.default.copyItem(atPath: path, toPath: previous)
-        ftruncate(descriptor, 0)
+        guard (try? FileManager.default.copyItem(atPath: path, toPath: previous)) != nil else {
+            return
+        }
+        if ftruncate(descriptor, 0) == 0 { bytesWritten = 0 }
     }
 }

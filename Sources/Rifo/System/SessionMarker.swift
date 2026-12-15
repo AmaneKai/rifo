@@ -7,9 +7,11 @@ struct SessionMarker {
     let path: String
 
     // Returns when the run that did not end cleanly had started, if there was one, and marks
-    // this run.
+    // this run. Reports unclean exit even if an existing marker is unreadable or non-UTF-8.
     func begin(at now: Date) -> String? {
-        let previous = try? String(contentsOfFile: path, encoding: .utf8)
+        let existed = FileManager.default.fileExists(atPath: path)
+        let contents = try? String(contentsOfFile: path, encoding: .utf8)
+        let previous = existed ? (contents?.isEmpty == false ? contents : "unknown time") : nil
         try? FileManager.default.createDirectory(
             atPath: (path as NSString).deletingLastPathComponent,
             withIntermediateDirectories: true)

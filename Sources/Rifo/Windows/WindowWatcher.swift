@@ -16,7 +16,10 @@ final class WindowWatcher {
 
     var onEvent: ((Event) -> Void)?
     private var apps: [pid_t: AppWatch] = [:]
+    private var pendingRetries: [pid_t: DispatchWorkItem] = [:]
     private var observers: [NSObjectProtocol] = []
+
+    deinit { stop() }
 
     // Once: a second start would follow every app twice.
     func start() {
@@ -34,13 +37,23 @@ final class WindowWatcher {
             center.addObserver(
                 forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
             ) { [weak self] _ in self?.rescan() },
-            // Switching to an app that was given up on is another chance to watch it.
+            // Switching to an app that was given up on is another chance to watch it, or to pick
+            // up windows that were not ready when first scanned.
             observeApps(NSWorkspace.didActivateApplicationNotification) { [weak self] app in
-                self?.watch(app, attempt: 0)
-                self?.onEvent?(.changed)
+                self?.handleActivated(app)
             },
         ]
         for app in NSWorkspace.shared.runningApplications { watch(app, attempt: 0) }
+    }
+
+    func stop() {
+        let center = NSWorkspace.shared.notificationCenter
+        observers.forEach(center.removeObserver)
+        observers.removeAll()
+        pendingRetries.values.forEach { $0.cancel() }
+        pendingRetries.removeAll()
+        apps.values.forEach { $0.stop() }
+        apps.removeAll()
     }
 
     // Also tries again to watch apps that did not answer in time when they launched.
@@ -68,17 +81,30 @@ final class WindowWatcher {
         }
     }
 
+    private func handleActivated(_ app: NSRunningApplication) {
+        if let existing = apps[app.processIdentifier] {
+            existing.scan()
+        } else {
+            watch(app, attempt: 0)
+        }
+        onEvent?(.changed)
+    }
+
     private func watch(_ app: NSRunningApplication, attempt: Int) {
         let pid = app.processIdentifier
         guard app.activationPolicy == .regular, pid != getpid(), apps[pid] == nil,
-            !app.isTerminated
+            !app.isTerminated, pendingRetries[pid] == nil
         else { return }
         let watch = AppWatch(app: app, watcher: self)
         guard watch.start() else {
             guard attempt < Self.maxRetries else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.retryDelay) { [weak self] in
-                self?.watch(app, attempt: attempt + 1)
+            let item = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.pendingRetries.removeValue(forKey: pid)
+                self.watch(app, attempt: attempt + 1)
             }
+            pendingRetries[pid] = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.retryDelay, execute: item)
             return
         }
         apps[pid] = watch
@@ -86,6 +112,7 @@ final class WindowWatcher {
     }
 
     private func unwatch(_ pid: pid_t) {
+        pendingRetries.removeValue(forKey: pid)?.cancel()
         guard let watch = apps.removeValue(forKey: pid) else { return }
         for id in watch.windowIDs { onEvent?(.gone(id)) }
         watch.stop()
@@ -94,9 +121,10 @@ final class WindowWatcher {
 
 // One app's observer and the windows it follows.
 private final class AppWatch {
-    private static let appNotifications = [
-        kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification,
-        kAXApplicationHiddenNotification, kAXApplicationShownNotification,
+    private static let secondaryNotifications = [
+        kAXFocusedWindowChangedNotification,
+        kAXApplicationHiddenNotification,
+        kAXApplicationShownNotification,
     ]
     private static let windowNotifications = [
         kAXUIElementDestroyedNotification, kAXWindowMovedNotification,
@@ -109,6 +137,7 @@ private final class AppWatch {
     private weak var watcher: WindowWatcher?
     private var observer: AXObserver?
     private var windows: [WindowID: AXWindow] = [:]
+    private var pendingScan: DispatchWorkItem?
 
     var windowIDs: [WindowID] { Array(windows.keys) }
 
@@ -119,6 +148,8 @@ private final class AppWatch {
         AXUIElementSetMessagingTimeout(element, AX.messagingTimeout)
     }
 
+    deinit { stop() }
+
     // False while the app does not answer yet.
     func start() -> Bool {
         var created: AXObserver?
@@ -126,10 +157,14 @@ private final class AppWatch {
             AXObserverCreate(app.processIdentifier, Self.callback, &created) == .success,
             let observer = created
         else { return false }
-        let subscribed = Self.appNotifications.allSatisfy { name in
-            AXObserverAddNotification(observer, element, name as CFString, refcon) == .success
+        let primary = AXObserverAddNotification(
+            observer, element, kAXWindowCreatedNotification as CFString, refcon)
+        guard primary == .success || primary == .notificationAlreadyRegistered else {
+            return false
         }
-        guard subscribed else { return false }
+        for name in Self.secondaryNotifications {
+            subscribeSecondary(name, on: observer)
+        }
         self.observer = observer
         CFRunLoopAddSource(
             CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
@@ -137,6 +172,8 @@ private final class AppWatch {
     }
 
     func stop() {
+        pendingScan?.cancel()
+        pendingScan = nil
         guard let observer else { return }
         CFRunLoopRemoveSource(
             CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
@@ -145,32 +182,57 @@ private final class AppWatch {
 
     func scan() {
         let elements: [AXUIElement] = AX.value(element, kAXWindowsAttribute) ?? []
-        elements.forEach(add)
+        elements.forEach { _ = add($0) }
     }
 
     private var refcon: UnsafeMutableRawPointer {
         Unmanaged.passUnretained(self).toOpaque()
     }
 
-    private func add(_ windowElement: AXUIElement) {
-        guard let observer, let window = AXWindow(windowElement, pid: app.processIdentifier),
-            windows[window.id] == nil, window.isStandard
+    private func subscribeSecondary(_ name: String, on observer: AXObserver) {
+        let status = AXObserverAddNotification(observer, element, name as CFString, refcon)
+        guard status != .success, status != .notificationUnsupported,
+            status != .notificationAlreadyRegistered
         else { return }
+        Log.debug("AXObserverAddNotification(\(name)) failed for \(app.processIdentifier)")
+    }
+
+    @discardableResult
+    private func add(_ windowElement: AXUIElement) -> Bool {
+        guard let observer, let window = AXWindow(windowElement, pid: app.processIdentifier)
+        else { return false }
+        if windows[window.id] != nil { return true }
+        guard window.isStandard else { return false }
         // A window that cannot report being closed would stay a tab forever.
         let destroyed = AXObserverAddNotification(
             observer, windowElement, kAXUIElementDestroyedNotification as CFString, refcon)
-        guard destroyed == .success else { return }
+        guard destroyed == .success || destroyed == .notificationAlreadyRegistered else {
+            return true
+        }
         for name in Self.windowNotifications.dropFirst() {
             AXObserverAddNotification(observer, windowElement, name as CFString, refcon)
         }
         windows[window.id] = window
         watcher?.report(.appeared(window, app))
+        return true
+    }
+
+    private func scheduleDelayedScan() {
+        guard pendingScan == nil else { return }
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, self.observer != nil else { return }
+            self.pendingScan = nil
+            self.scan()
+            self.watcher?.report(.changed)
+        }
+        pendingScan = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + Config.newWindowDelay, execute: item)
     }
 
     private func handle(_ subject: AXUIElement, _ notification: String) {
         switch notification {
         case kAXWindowCreatedNotification:
-            add(subject)
+            if !add(subject) { scheduleDelayedScan() }
             watcher?.report(.changed)
         case kAXUIElementDestroyedNotification:
             guard let id = windows.first(where: { CFEqual($0.value.element, subject) })?.key

@@ -57,8 +57,18 @@ enum Command: String, CaseIterable {
 
     // 0-based tab for tab-1 … tab-9.
     var tabIndex: Int? {
-        let tabs: [Command] = [.tab1, .tab2, .tab3, .tab4, .tab5, .tab6, .tab7, .tab8, .tab9]
-        return tabs.firstIndex(of: self)
+        switch self {
+        case .tab1: 0
+        case .tab2: 1
+        case .tab3: 2
+        case .tab4: 3
+        case .tab5: 4
+        case .tab6: 5
+        case .tab7: 6
+        case .tab8: 7
+        case .tab9: 8
+        default: nil
+        }
     }
 
     // Which way width and height change, one step each, for the resize mode's keys.

@@ -25,11 +25,14 @@ struct WindowRegistry {
             screenNumber: screenNumber)
     }
 
+    mutating func add(_ window: AXWindow, bundleID: String, app: String, title: String) {
+        entries[window.id] = Entry(
+            window: window, bundleID: bundleID, app: app, title: title)
+    }
+
     mutating func add(_ window: AXWindow, of app: NSRunningApplication) {
         let bundleID = app.bundleIdentifier ?? ""
-        entries[window.id] = Entry(
-            window: window, bundleID: bundleID, app: app.localizedName ?? bundleID,
-            title: window.title)
+        add(window, bundleID: bundleID, app: app.localizedName ?? bundleID, title: window.title)
     }
 
     mutating func remove(_ id: WindowID) {
@@ -37,8 +40,13 @@ struct WindowRegistry {
     }
 
     // Titles change as people work, such as a browser's on every page, so tabs read them again.
+    // Transient AX failures return nil and must not wipe the cached title.
     mutating func refreshTitle(of id: WindowID) {
-        guard let title = entries[id]?.window.title else { return }
+        refreshTitle(of: id) { $0.axTitle }
+    }
+
+    mutating func refreshTitle(of id: WindowID, titleOf: (AXWindow) -> String?) {
+        guard let entry = entries[id], let title = titleOf(entry.window) else { return }
         entries[id]?.title = title
     }
 }

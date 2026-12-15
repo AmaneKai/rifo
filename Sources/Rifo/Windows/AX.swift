@@ -12,6 +12,10 @@ enum AX {
     // Not among the SDK's named attributes, though every app with a full-screen mode has it.
     static let fullScreenAttribute = "AXFullScreen"
 
+    static func configure() {
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout)
+    }
+
     static func value<T>(_ element: AXUIElement, _ attribute: String) -> T? {
         raw(element, attribute) as? T
     }
@@ -32,6 +36,7 @@ enum AX {
     static func focusedWindow() -> AXUIElement? {
         guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
         let appElement = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(appElement, messagingTimeout)
         return element(appElement, kAXFocusedWindowAttribute)
     }
 
@@ -59,6 +64,11 @@ enum AX {
         AXUIElementSetAttributeValue(element, attribute as CFString, value)
     }
 
+    static func close(_ element: AXUIElement) {
+        guard let button = Self.element(element, kAXCloseButtonAttribute) else { return }
+        AXUIElementPerformAction(button, kAXPressAction as CFString)
+    }
+
     private static func raw(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
@@ -81,14 +91,22 @@ struct AXWindow {
     let id: WindowID
     let pid: pid_t
 
-    init?(_ element: AXUIElement, pid: pid_t) {
-        guard let id = AX.windowID(element) else { return nil }
+    init(element: AXUIElement, id: WindowID, pid: pid_t) {
+        AXUIElementSetMessagingTimeout(element, AX.messagingTimeout)
         self.element = element
         self.id = id
         self.pid = pid
     }
 
-    var title: String { AX.value(element, kAXTitleAttribute) ?? "" }
+    init?(_ element: AXUIElement, pid: pid_t) {
+        AXUIElementSetMessagingTimeout(element, AX.messagingTimeout)
+        guard let id = AX.windowID(element) else { return nil }
+        self.init(element: element, id: id, pid: pid)
+    }
+
+    var axTitle: String? { AX.value(element, kAXTitleAttribute) }
+
+    var title: String { axTitle ?? "" }
 
     // Dialogs, sheets and palettes are left alone: only standard windows become tabs.
     var isStandard: Bool {
@@ -139,7 +157,6 @@ struct AXWindow {
     }
 
     func close() {
-        guard let button = AX.element(element, kAXCloseButtonAttribute) else { return }
-        AXUIElementPerformAction(button, kAXPressAction as CFString)
+        AX.close(element)
     }
 }

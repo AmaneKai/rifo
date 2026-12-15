@@ -17,19 +17,20 @@ enum WindowServer {
     // Front to back. Every tab on a screen shares one frame, so the frontmost of them is the
     // one actually showing.
     static func windows() -> [OnScreenWindow] {
-        normalWindows().compactMap { info in
-            guard let number = info[kCGWindowNumber as String] as? Int, number > 0,
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]]
+        else { return [] }
+        return windows(from: list)
+    }
+
+    static func windows(from list: [[String: Any]]) -> [OnScreenWindow] {
+        list.compactMap { info in
+            guard info[kCGWindowLayer as String] as? Int == normalWindowLayer,
+                let number = info[kCGWindowNumber as String] as? Int, number > 0,
                 let boundsInfo = info[kCGWindowBounds as String] as? NSDictionary,
                 let bounds = CGRect(dictionaryRepresentation: boundsInfo)
             else { return nil }
             return OnScreenWindow(id: String(number), frame: bounds)
         }
-    }
-
-    private static func normalWindows() -> [[String: Any]] {
-        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]]
-        else { return [] }
-        return list.filter { $0[kCGWindowLayer as String] as? Int == normalWindowLayer }
     }
 }
