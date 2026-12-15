@@ -53,12 +53,49 @@ struct SplitTests {
         #expect(split.frame(of: "a", in: area)?.width == 864)
     }
 
+    @Test func swappingAtMinRatioClampsAndSurvivesCodable() throws {
+        var split = try makeSplit()
+        split.resize("a", by: 10_000, in: area)
+        split.swapHalves()
+        #expect(split.ids == ["b", "a"])
+        #expect(split.ratio == Split.minRatio)
+        let data = try JSONEncoder().encode(split)
+        #expect(try JSONDecoder().decode(Split.self, from: data) == split)
+    }
+
     @Test func onlyTwoDifferentWindowsMakeASplit() {
         #expect(Split(ids: ["a"], isStacked: false) == nil)
         #expect(Split(ids: ["a", "a"], isStacked: false) == nil)
         #expect(Split(ids: ["a", "b", "c"], isStacked: false) == nil)
         #expect(Split(ids: ["a", "b"], isStacked: false, ratio: 0.99) == nil)
+        #expect(Split(ids: ["a", "b"], isStacked: false, ratio: 0.05) == nil)
         #expect(Split(ids: ["a", "b"], isStacked: false, ratio: .nan) == nil)
+        #expect(Split(ids: ["a", "b"], isStacked: false, ratio: .infinity) == nil)
+    }
+
+    @Test func containsAndResizeEdgeCases() throws {
+        var split = try makeSplit()
+        #expect(split.contains("a") && split.contains("b") && !split.contains("c"))
+        let before = split.ratio
+        split.resize("c", by: 100, in: area)
+        split.resize("a", by: .nan, in: area)
+        split.resize("a", by: .infinity, in: area)
+        split.resize("a", by: 100, in: .zero)
+        #expect(split.ratio == before)
+    }
+
+    @Test func invalidEncodedSplitIsRejected() throws {
+        let cases = [
+            #"{"ids":["a"],"isStacked":false,"ratio":0.5}"#,
+            #"{"ids":["a","a"],"isStacked":false,"ratio":0.5}"#,
+            #"{"ids":["a","b"],"isStacked":false,"ratio":0.09}"#,
+            #"{"ids":["a","b"],"isStacked":false,"ratio":0.91}"#,
+        ]
+        for json in cases {
+            #expect(throws: (any Error).self) {
+                try JSONDecoder().decode(Split.self, from: Data(json.utf8))
+            }
+        }
     }
 }
 
@@ -115,6 +152,31 @@ struct PlacementTests {
         refuse()
         #expect(moves(to: CGRect(x: 0, y: 66, width: 720, height: 834), from: rounded))
     }
+
+    @Test mutating func forgettingResetsRefusal() {
+        refuse()
+        #expect(!moves(to: target, from: rounded))
+        placement.forget("a")
+        #expect(moves(to: target, from: rounded))
+    }
+
+    @Test mutating func matchingTargetResetsAttemptCount() {
+        #expect(moves(to: target, from: rounded))
+        #expect(!moves(to: target, from: target))
+        #expect(moves(to: target, from: rounded))
+        #expect(moves(to: target, from: rounded))
+        #expect(!moves(to: target, from: rounded))
+    }
+
+    @Test func toleranceAllowsTwoPointsPerEdge() {
+        #expect(Placement.matches(target, target.offsetBy(dx: 2, dy: -2)))
+        let wider = CGRect(x: target.minX, y: target.minY, width: target.width + 2, height: 832)
+        #expect(Placement.matches(target, wider))
+        #expect(!Placement.matches(target, target.offsetBy(dx: 2.1, dy: 0)))
+        let taller = CGRect(
+            x: target.minX, y: target.minY, width: target.width, height: target.height + 2.1)
+        #expect(!Placement.matches(target, taller))
+    }
 }
 
 struct TabGroupTests {
@@ -164,7 +226,41 @@ struct DisplayTests {
     @Test func aFloatingWindowIsCentredInTheTabArea() {
         let frame = left.centered(scale: 0.5)
         #expect(frame.midX == area.midX && frame.midY == area.midY)
-        // 834 × 0.25 = 208.5 is rounded to 209 on each side.
-        #expect(frame.width == 720 && frame.height == 416)
+        #expect(frame.width == 720 && frame.height == 417)
+    }
+
+    @Test func centeredHandlesZeroNegativeAndOddDimensions() {
+        let oddArea = CGRect(x: 10, y: 20, width: 101, height: 103)
+        let oddDisplay = Display(
+            id: 3, number: 3, frame: CGRect(x: 10, y: 0, width: 101, height: 123),
+            tileArea: oddArea)
+        for scale: CGFloat in [0, -0.5] {
+            let frame = oddDisplay.centered(scale: scale)
+            #expect(!frame.isNull)
+            #expect(frame.size == .zero)
+            #expect(frame.midX == oddArea.midX && frame.midY == oddArea.midY)
+        }
+        let tiny = oddDisplay.centered(scale: 0.001)
+        #expect(!tiny.isNull)
+        #expect(tiny.midX == oddArea.midX && tiny.midY == oddArea.midY)
+    }
+
+    @Test func centeredClampsLargeAndNonFiniteScalesToFullArea() {
+        for scale: CGFloat in [1.5, .nan, .infinity, -.infinity] {
+            #expect(left.centered(scale: scale) == area)
+        }
+    }
+
+    @Test func screensWithEqualXStepTopToBottom() {
+        let top = Display(
+            id: 1, number: 1, frame: CGRect(x: 0, y: 0, width: 1440, height: 900), tileArea: area)
+        let bottom = Display(
+            id: 2, number: 2, frame: CGRect(x: 0, y: 900, width: 1440, height: 900),
+            tileArea: CGRect(x: 0, y: 966, width: 1440, height: 834))
+        #expect(Display.ordered([bottom, top]) == [top, bottom])
+    }
+
+    @Test func containingWithNoDisplaysIsNil() {
+        #expect(Display.containing(area, in: []) == nil)
     }
 }

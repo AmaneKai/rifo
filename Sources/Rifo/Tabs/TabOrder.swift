@@ -1,6 +1,6 @@
 // The order of the tabs, across all screens: each bar shows its own screen's share of it.
 // Never holds an id twice.
-struct TabOrder: Equatable, Codable {
+struct TabOrder: Equatable {
     private(set) var ids: [WindowID]
 
     init(ids: [WindowID] = []) {
@@ -23,17 +23,20 @@ struct TabOrder: Equatable, Codable {
     // Moves a tab's ids past the target tab's, after it when `forward`, else before it. A
     // target no longer in the order puts them at the end.
     mutating func move(_ movingIDs: [WindowID], past targetIDs: [WindowID], forward: Bool) {
-        guard !movingIDs.isEmpty else { return }
-        ids.removeAll { movingIDs.contains($0) }
+        var seen = Set<WindowID>()
+        let uniqueMoving = movingIDs.filter { seen.insert($0).inserted }
+        guard !uniqueMoving.isEmpty, seen.isDisjoint(with: targetIDs) else { return }
+        let targets = Set(targetIDs)
+        ids.removeAll { seen.contains($0) }
         let insertionIndex =
             forward
-            ? ids.lastIndex(where: { targetIDs.contains($0) }).map { $0 + 1 }
-            : ids.firstIndex(where: { targetIDs.contains($0) })
+            ? ids.lastIndex(where: { targets.contains($0) }).map { $0 + 1 }
+            : ids.firstIndex(where: { targets.contains($0) })
         guard let insertionIndex else {
-            ids.append(contentsOf: movingIDs)
+            ids.append(contentsOf: uniqueMoving)
             return
         }
-        ids.insert(contentsOf: movingIDs, at: insertionIndex)
+        ids.insert(contentsOf: uniqueMoving, at: insertionIndex)
     }
 
     mutating func insert(_ id: WindowID, after anchor: WindowID?) {
@@ -43,5 +46,25 @@ struct TabOrder: Equatable, Codable {
             return
         }
         ids.insert(id, at: anchorIndex + 1)
+    }
+
+    mutating func removeAll(where shouldRemove: (WindowID) -> Bool) {
+        ids.removeAll(where: shouldRemove)
+    }
+}
+
+extension TabOrder: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case ids
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let ids = try container.decode([WindowID].self, forKey: .ids)
+        guard Set(ids).count == ids.count else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .ids, in: container, debugDescription: "duplicate window ids in tab order")
+        }
+        self.ids = ids
     }
 }

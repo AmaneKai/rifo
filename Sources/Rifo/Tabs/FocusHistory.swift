@@ -23,9 +23,13 @@ struct FocusHistory {
 
     // What macOS reports now. `exists` says whether a window is still there.
     mutating func reported(_ id: WindowID?, at now: Date, exists: (WindowID) -> Bool) {
-        if let request, id != request.id, now < request.until, exists(request.id) {
-            current = request.id
-            return
+        if let request, id != request.id {
+            if !exists(request.id) {
+                forget(request.id)
+            } else if now < request.until {
+                current = request.id
+                return
+            }
         }
         request = nil
         settle(on: id)
@@ -42,7 +46,11 @@ struct FocusHistory {
     private mutating func settle(on id: WindowID?) {
         current = id
         guard let id, id != last else { return }
-        previous = last
+        if let last {
+            previous = last
+        } else if previous == id {
+            previous = nil
+        }
         last = id
     }
 }

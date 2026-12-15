@@ -23,7 +23,10 @@ struct ModelStoreTests {
         model.syncOrder(with: ["a", "b", "c"], insertingAfter: nil)
         _ = model.split("a", with: "b", isStacked: true)
         model.sendToScratchpad("c")
+        model.adopt("f", floats: true)
+        model.fill("f", returningTo: CGRect(x: 10, y: 20, width: 300, height: 200))
         model.place("a", on: 1)
+        #expect(!model.order.ids.contains("c"))
         let store = temporaryStore()
         try store.save(model)
         #expect(store.load() == model)
@@ -43,17 +46,49 @@ struct ModelStoreTests {
         #expect(store.load() == nil)
     }
 
-    // A split of one window would break the layout; the file is ignored instead.
+    // Damaged files and invariant violations are ignored instead of crashing layout.
     @Test func aDamagedFileIsNoModel() throws {
+        let split = #"{"ids":["a"],"isStacked":false,"ratio":0.5}"#
+        let cases = [
+            "not json",
+            makeSaved(splits: split),
+            makeSaved(order: #"["a","a"]"#),
+            makeSaved(
+                splits: #"{"ids":["a","b"],"isStacked":false,"ratio":0.5},"#
+                    + #"{"ids":["b","c"],"isStacked":false,"ratio":0.5}"#),
+            makeSaved(
+                splits: #"{"ids":["a","b"],"isStacked":false,"ratio":0.5}"#,
+                floating: #"["a"]"#),
+            makeSaved(floating: #"["a"]"#, scratchpad: #"["a","a"]"#),
+            makeSaved(scratchpad: #"["a"]"#),
+            makeSaved(
+                filled: #"["a"]"#,
+                framesBeforeFill: #"{"a":[[0,0],[100,100]]}"#),
+            makeSaved(
+                floating: #"["a"]"#,
+                framesBeforeFill: #"{"a":[[0,0],[100,100]]}"#),
+        ]
         let store = temporaryStore()
         try store.save(TabModel())
-        let split = #"{"ids":["a"],"isStacked":false,"ratio":0.5}"#
-        let model =
-            #"{"order":{"ids":[]},"splits":["# + split + #"],"floating":[],"#
-            + #""filled":[],"framesBeforeFill":{},"scratchpad":[],"screens":{}}"#
-        let damaged = #"{"session":"this login","model":"# + model + "}"
-        try Data(damaged.utf8).write(to: URL(fileURLWithPath: store.path))
-        #expect(store.load() == nil)
+        for content in cases {
+            try Data(content.utf8).write(to: URL(fileURLWithPath: store.path))
+            #expect(store.load() == nil)
+        }
         try remove(store)
+    }
+
+    private func makeSaved(
+        order: String = "[]",
+        splits: String = "",
+        floating: String = "[]",
+        filled: String = "[]",
+        framesBeforeFill: String = "{}",
+        scratchpad: String = "[]"
+    ) -> String {
+        let model =
+            #"{"order":{"ids":"# + order + #"},"splits":["# + splits + #"],"floating":"#
+            + floating + #","filled":"# + filled + #","framesBeforeFill":"# + framesBeforeFill
+            + #","scratchpad":"# + scratchpad + #","screens":{}}"#
+        return #"{"session":"this login","model":"# + model + "}"
     }
 }

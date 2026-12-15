@@ -45,9 +45,11 @@ struct Display: Equatable {
     // A scale outside 0 to 1 is taken as the nearest end, so the frame never leaves the area.
     func centered(scale: CGFloat) -> CGRect {
         let scale = scale.isFinite ? min(max(scale, 0), 1) : 1
-        return tileArea.insetBy(
-            dx: (tileArea.width * (1 - scale) / 2).rounded(),
-            dy: (tileArea.height * (1 - scale) / 2).rounded())
+        let width = (tileArea.width * scale).rounded()
+        let height = (tileArea.height * scale).rounded()
+        return CGRect(
+            x: tileArea.midX - width / 2, y: tileArea.midY - height / 2,
+            width: width, height: height)
     }
 
     private static func flip(_ rect: CGRect, primaryHeight: CGFloat) -> CGRect {

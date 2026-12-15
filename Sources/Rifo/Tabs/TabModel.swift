@@ -5,8 +5,8 @@ import CoreGraphics
 // it, so every rule lives here, is tested without apps, and is what rifo saves.
 //
 // Invariants, kept by every method: a window in a split is not floating and is in no other
-// split; a window in the scratchpad floats; saved frames belong to floating windows.
-struct TabModel: Equatable, Codable {
+// split; a window in the scratchpad floats; saved frames belong to filled floating windows.
+struct TabModel: Equatable {
     // What pressing a split key on a window did.
     enum SplitKeyResult: Equatable {
         case notInSplit, undone, turned
@@ -95,6 +95,7 @@ struct TabModel: Equatable, Codable {
         filled.remove(id)
         framesBeforeFill[id] = nil
         splits.removeAll { $0.contains(id) }
+        order.removeAll { $0 == id }
     }
 
     // Back into the tabs, after `anchor`, on `display`: out of the scratchpad too.
@@ -109,8 +110,7 @@ struct TabModel: Equatable, Codable {
 
     // `frame` is where a floating window is now, to go back to; tabs need none.
     mutating func fill(_ id: WindowID, returningTo frame: CGRect?) {
-        filled.insert(id)
-        guard floating.contains(id), let frame else { return }
+        guard filled.insert(id).inserted, floating.contains(id), let frame else { return }
         framesBeforeFill[id] = frame
     }
 
@@ -132,7 +132,9 @@ struct TabModel: Equatable, Codable {
         splits.removeAll { existing in ids.contains(where: existing.contains) }
         splits.append(split)
         filled.subtract(ids)
-        order.move([partner], past: [anchor], forward: true)
+        if order.ids.contains(anchor) {
+            order.move([partner], past: [anchor], forward: true)
+        }
         screens[partner] = screens[anchor]
         return true
     }
@@ -178,12 +180,70 @@ struct TabModel: Equatable, Codable {
     }
 
     private mutating func forgetAll(where isGone: (WindowID) -> Bool) {
-        order.sync(with: order.ids.filter { !isGone($0) }, insertingAfter: nil)
+        order.removeAll(where: isGone)
         splits.removeAll { $0.ids.contains(where: isGone) }
         floating = floating.filter { !isGone($0) }
         filled = filled.filter { !isGone($0) }
         framesBeforeFill = framesBeforeFill.filter { !isGone($0.key) }
         scratchpad.removeAll(where: isGone)
         screens = screens.filter { !isGone($0.key) }
+    }
+}
+
+extension TabModel: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case order, splits, floating, filled, framesBeforeFill, scratchpad, screens
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let order = try container.decode(TabOrder.self, forKey: .order)
+        let splits = try container.decode([Split].self, forKey: .splits)
+        let floating = try container.decode(Set<WindowID>.self, forKey: .floating)
+        let filled = try container.decode(Set<WindowID>.self, forKey: .filled)
+        let framesBeforeFill = try container.decode(
+            [WindowID: CGRect].self, forKey: .framesBeforeFill)
+        let scratchpad = try container.decode([WindowID].self, forKey: .scratchpad)
+        let screens = try container.decode([WindowID: CGDirectDisplayID].self, forKey: .screens)
+        try Self.validate(
+            splits: splits, floating: floating, filled: filled,
+            framesBeforeFill: framesBeforeFill, scratchpad: scratchpad, in: container)
+        self.order = order
+        self.splits = splits
+        self.floating = floating
+        self.filled = filled
+        self.framesBeforeFill = framesBeforeFill
+        self.scratchpad = scratchpad
+        self.screens = screens
+    }
+
+    private static func validate(
+        splits: [Split],
+        floating: Set<WindowID>,
+        filled: Set<WindowID>,
+        framesBeforeFill: [WindowID: CGRect],
+        scratchpad: [WindowID],
+        in container: KeyedDecodingContainer<CodingKeys>
+    ) throws {
+        let splitIDs = splits.flatMap(\.ids)
+        guard Set(splitIDs).count == splitIDs.count else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .splits, in: container, debugDescription: "overlapping splits")
+        }
+        guard floating.isDisjoint(with: splitIDs) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .splits, in: container, debugDescription: "floating window in split")
+        }
+        guard Set(scratchpad).count == scratchpad.count, scratchpad.allSatisfy(floating.contains)
+        else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .scratchpad, in: container, debugDescription: "invalid scratchpad")
+        }
+        guard framesBeforeFill.keys.allSatisfy({ floating.contains($0) && filled.contains($0) })
+        else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .framesBeforeFill, in: container,
+                debugDescription: "invalid saved frame before fill")
+        }
     }
 }

@@ -25,7 +25,9 @@ struct Tab: Equatable {
     }
 
     func sibling(of id: WindowID, offset: Int) -> WindowID? {
-        guard let index = members.firstIndex(where: { $0.id == id }) else { return nil }
+        guard offset != 0, let index = members.firstIndex(where: { $0.id == id }) else {
+            return nil
+        }
         let target = index + offset
         guard members.indices.contains(target) else { return nil }
         return members[target].id

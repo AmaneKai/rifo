@@ -47,7 +47,7 @@ struct Split: Equatable {
     // The halves trade places, each keeping its size.
     mutating func swapHalves() {
         ids.reverse()
-        ratio = 1 - ratio
+        ratio = Self.clamped(1 - ratio)
     }
 
     private static func clamped(_ ratio: CGFloat) -> CGFloat {
