@@ -164,11 +164,11 @@ Each `StripPanel` is:
   the right of every bar, in the accent colour, because its keys take plain letters from every
   app. The tabs and the label are laid out by hand, not with constraints.
 
-**The bar's own height.** Inside a glass view the tabs are laid out with constraints, and the
-segmented control's own 28 pt height would shrink the panel to 34 pt. The control gives up its
-vertical hugging so the panel keeps `StripStyle.height`. `Tests/RifoTests/StripPanelTests`
-builds a bar on every connected screen, with and without the mode label, and fails if that
-height changes.
+**The bar's own height.** `StripContent` is constrained inside the glass view while `StripControl`
+and `modeLabel` are laid out manually, so the segmented control's own 28 pt height cannot shrink
+the panel to 34 pt; the control also gives up its vertical hugging so the panel keeps
+`StripStyle.height`. `Tests/RifoTests/StripPanelTests` builds a bar on every connected screen,
+with and without the mode label, and fails if that height changes.
 
 ## Navigation
 
@@ -258,5 +258,5 @@ hoc signature, which changes with every build, it has to be granted again after 
 A code-signing certificate named `Rifo Local Signing` in the login keychain, if present, is used
 instead and keeps the permission across builds.
 
-Messages go to stderr and to `~/Library/Logs/rifo.log` (`System/Log.swift`), since the launch
-agent discards stderr.
+Messages go to `~/Library/Logs/rifo.log` (and to stderr when running in a terminal;
+`System/Log.swift`), and the launch agent sends stderr to `~/Library/Logs/rifo.log` as well.

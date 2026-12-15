@@ -20,8 +20,9 @@ resize-step 50      # points per key press in resize mode, 1 to 500
 resize-timeout 8    # seconds before resize mode ends by itself, 1 to 600
 
 # Keys change one at a time; everything else keeps its default. Modifiers are alt, shift, cmd
-# and ctrl; keys are named by their place on a US keyboard: a-z, 0-9, enter, esc, space, tab,
-# comma, period, minus, equal, slash, semicolon, quote, grave, left, right, up, down.
+# and ctrl; keys are named by their place on a US keyboard: a-z, 0-9, enter, return, esc,
+# escape, space, tab, backspace, comma, period, minus, equal, slash, backslash, semicolon,
+# quote, grave, leftbracket, rightbracket, left, right, up, down.
 # bind alt-j next
 # bind alt-k prev
 # unbind alt-q

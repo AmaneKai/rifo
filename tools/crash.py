@@ -27,7 +27,7 @@ def show(log: pathlib.Path, symbols: pathlib.Path) -> int:
         print(f"no crash in {log}")
         return 0
     addresses = symbol_addresses(symbols)
-    annotated = [annotate(line, symbols, addresses) for line in lines]
+    annotated = annotate_all(lines, symbols, addresses)
     text = "\n".join(annotated) + "\n"
     print(shell.output("xcrun", "swift-demangle", stdin=text) or text, end="")
     return 0
@@ -46,16 +46,48 @@ def symbol_addresses(symbols: pathlib.Path) -> dict[str, int]:
     """Each symbol's address in the file. `nm` prefixes names with an underscore."""
     if not symbols.is_file():
         return {}
-    rows = (line.split() for line in shell.output("nm", symbols).splitlines())
-    return {row[2][1:]: int(row[0], 16) for row in rows if len(row) == 3}
+    result: dict[str, int] = {}
+    for line in shell.output("nm", symbols).splitlines():
+        row = line.split()
+        if len(row) != 3:
+            continue
+        try:
+            address = int(row[0], 16)
+        except ValueError:
+            continue
+        result[row[2].removeprefix("_")] = address
+    return result
 
 
-def annotate(line: str, symbols: pathlib.Path, addresses: dict[str, int]) -> str:
+def frame_address(line: str, addresses: dict[str, int]) -> str | None:
     frame = FRAME.match(line)
     if not frame or frame[1] not in addresses:
-        return line
+        return None
+    offset = int(frame[2])
     # One back from the return address, so it names the calling line, not the one after.
-    address = hex(addresses[frame[1]] + int(frame[2]) - 1)
-    source = SOURCE.search(
-        shell.output("atos", "-o", symbols, "-l", hex(LOAD_ADDRESS), address))
-    return f"{line} {source[0]}" if source else line
+    adjusted = offset - 1 if offset > 0 else 0
+    return hex(addresses[frame[1]] + adjusted)
+
+
+def lookup_sources(symbols: pathlib.Path, targets: list[str]) -> dict[str, str]:
+    unique = list(dict.fromkeys(targets))
+    if not unique:
+        return {}
+    rows = shell.output("atos", "-o", symbols, "-l", hex(LOAD_ADDRESS), *unique).splitlines()
+    if len(rows) != len(unique):
+        return {}
+    return {
+        address: match[0]
+        for address, row in zip(unique, rows)
+        if (match := SOURCE.search(row))
+    }
+
+
+def annotate_all(lines: list[str], symbols: pathlib.Path, addresses: dict[str, int]) -> list[str]:
+    frame_addresses = [frame_address(line, addresses) for line in lines]
+    targets = [address for address in frame_addresses if address is not None]
+    sources = lookup_sources(symbols, targets)
+    return [
+        f"{line} {sources[address]}" if address is not None and address in sources else line
+        for line, address in zip(lines, frame_addresses)
+    ]

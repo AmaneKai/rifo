@@ -124,7 +124,7 @@ nothing, and `~/Library/Logs/rifo.log` gives its number and what was wrong.
 
 | Layer | Technology |
 | :---- | :--------- |
-| **Language** | Swift 5.9 (Swift Package Manager), no dependencies |
+| **Language** | Swift (Swift Package Manager, no dependencies; Swift 6+ / macOS 26 SDK to build, macOS 14+ at runtime) |
 | **UI** | AppKit: `NSGlassEffectView` (Liquid Glass) holding an `NSSegmentedControl`; frosted `NSVisualEffectView` before macOS 26 |
 | **Windows** | Accessibility API (`AXObserver`, `AXUIElement`), plus `CGWindowListCopyWindowInfo` for what is on screen |
 | **Hotkeys** | Carbon `RegisterEventHotKey` |
@@ -161,9 +161,10 @@ nothing, and `~/Library/Logs/rifo.log` gives its number and what was wrong.
 
 ## Quick Setup
 
-**Prerequisites:** macOS 14 or later (Liquid Glass needs macOS 26) and the Xcode Command Line
-Tools (`xcode-select --install`). Quit any other tiling window manager first: two would fight
-over the same windows and keys.
+**Prerequisites:** macOS 14 or later at runtime (Liquid Glass needs macOS 26); building from
+source requires Swift 6+ and the macOS 26 SDK (Xcode / Command Line Tools via
+`xcode-select --install`). Quit any other tiling window manager first: two would fight over the
+same windows and keys.
 
 ```bash
 ./dev install                    # build ~/Applications/Rifo.app, start it now and at login
@@ -188,8 +189,9 @@ sends that command to the running copy, for scripts and other launchers:
 ```
 rifo refresh | next | prev | recent | move-next | move-prev | split-side-by-side | split-stacked
      tab-1 … tab-9 | toggle-float | toggle-zoom | screen-next | screen-prev | close | new-terminal
-     move-to-screen-next | move-to-screen-prev | resize | resize-done
-     scratchpad | move-to-scratchpad | debug-log | dump | reload-config
+     move-to-screen-next | move-to-screen-prev | resize | resize-wider | resize-narrower
+     resize-taller | resize-shorter | resize-done | scratchpad | move-to-scratchpad
+     debug-log | dump | reload-config
 ```
 
 Messages and errors go to `~/Library/Logs/rifo.log`; what rifo remembers is in

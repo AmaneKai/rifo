@@ -26,7 +26,7 @@ LOG = HOME / "Library" / "Logs" / "rifo.log"
 SYMBOLS = HOME / "Library" / "Application Support" / "Rifo" / "rifo.dSYM"
 SYMBOLS_BINARY = SYMBOLS / "Contents" / "Resources" / "DWARF" / "rifo"
 
-# How long the old copy is given to exit before the new one is started anyway.
+# How long the old copy is given to exit before failing the restart.
 EXIT_WAIT_STEPS = 50
 EXIT_WAIT_STEP = 0.1
 
@@ -103,17 +103,24 @@ def write_agent() -> None:
 
 
 def restart() -> None:
-    domain = f"gui/{os.getuid()}"
+    uid = str(os.getuid())
+    domain = f"gui/{uid}"
     # Both fail harmlessly when nothing is running.
     subprocess.run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
-    subprocess.run(["pkill", "-x", "rifo"], capture_output=True)
+    subprocess.run(["pkill", "-u", uid, "-x", "rifo"], capture_output=True)
     wait_for_exit()
     shell.run("launchctl", "bootstrap", domain, AGENT)
 
 
 def wait_for_exit() -> None:
     """The old copy holds the lock the new one needs until it has gone."""
+    uid = str(os.getuid())
     for _ in range(EXIT_WAIT_STEPS):
-        if not shell.output("pgrep", "-x", "rifo"):
+        if not shell.output("pgrep", "-u", uid, "-x", "rifo"):
             return
         time.sleep(EXIT_WAIT_STEP)
+    pids = shell.output("pgrep", "-u", uid, "-x", "rifo").strip().replace("\n", ", ")
+    if pids:
+        timeout = EXIT_WAIT_STEPS * EXIT_WAIT_STEP
+        raise RuntimeError(
+            f"existing rifo process ({pids}) did not exit within {timeout:.1f}s")
