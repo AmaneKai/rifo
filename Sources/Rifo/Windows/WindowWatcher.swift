@@ -19,8 +19,6 @@ final class WindowWatcher {
     private var pendingRetries: [pid_t: DispatchWorkItem] = [:]
     private var observers: [NSObjectProtocol] = []
 
-    deinit { stop() }
-
     // Once: a second start would follow every app twice.
     func start() {
         guard observers.isEmpty else { return }
@@ -44,16 +42,6 @@ final class WindowWatcher {
             },
         ]
         for app in NSWorkspace.shared.runningApplications { watch(app, attempt: 0) }
-    }
-
-    func stop() {
-        let center = NSWorkspace.shared.notificationCenter
-        observers.forEach(center.removeObserver)
-        observers.removeAll()
-        pendingRetries.values.forEach { $0.cancel() }
-        pendingRetries.removeAll()
-        apps.values.forEach { $0.stop() }
-        apps.removeAll()
     }
 
     // Also tries again to watch apps that did not answer in time when they launched.

@@ -2,11 +2,9 @@ import AppKit
 
 extension TabController {
     func openSplitPicker(isStacked: Bool) {
-        guard !pickerPending else { return }
-        let tabbed = tabWindows(on: focusedDisplay)
-        guard let anchorID = focused, tabbed.contains(where: { $0.id == anchorID }) else { return }
-        let entries = tabbed.filter { $0.id != anchorID }
-        guard !entries.isEmpty else { return }
+        guard !pickerPending, let anchorID = focused,
+            !partners(of: anchorID, on: focusedDisplay).isEmpty
+        else { return }
         setResizeMode(false)
         pickerPending = true
         let heading = isStacked ? "Split Stacked With" : "Split Side by Side With"
@@ -16,12 +14,17 @@ extension TabController {
         }
     }
 
+    // The other tabs on the display; none when the anchor is not itself a tab there.
+    private func partners(of anchorID: WindowID, on display: CGDirectDisplayID?) -> [Window] {
+        let tabbed = tabWindows(on: display)
+        guard tabbed.contains(where: { $0.id == anchorID }) else { return [] }
+        return tabbed.filter { $0.id != anchorID }
+    }
+
     private func showPicker(_ heading: String, anchorID: WindowID, isStacked: Bool) {
         defer { pickerPending = false }
         guard isTabbed(anchorID) else { return }
-        let tabbed = tabWindows(on: model.screen(of: anchorID) ?? focusedDisplay)
-        guard tabbed.contains(where: { $0.id == anchorID }) else { return }
-        let entries = tabbed.filter { $0.id != anchorID }
+        let entries = partners(of: anchorID, on: model.screen(of: anchorID) ?? focusedDisplay)
         guard !entries.isEmpty else { return }
         let menu = NSMenu()
         menu.autoenablesItems = false

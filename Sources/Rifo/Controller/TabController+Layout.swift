@@ -105,24 +105,12 @@ extension TabController {
         }
     }
 
+    // The focused half decides, then a half that is showing, then either.
     private func liveScreen(
         for split: Split, liveDisplays: Set<CGDirectDisplayID>
     ) -> CGDirectDisplayID? {
-        if let focused, split.contains(focused), let screen = model.screen(of: focused),
-            liveDisplays.contains(screen)
-        {
-            return screen
-        }
-        for id in split.ids where isPresent(id) {
-            if let screen = model.screen(of: id), liveDisplays.contains(screen) {
-                return screen
-            }
-        }
-        for id in split.ids {
-            if let screen = model.screen(of: id), liveDisplays.contains(screen) {
-                return screen
-            }
-        }
-        return nil
+        let preferred = split.ids.filter { $0 == focused } + split.ids.filter(isPresent)
+        let candidates = preferred + split.ids
+        return candidates.compactMap(model.screen).first(where: liveDisplays.contains)
     }
 }

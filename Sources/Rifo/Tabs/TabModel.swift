@@ -38,7 +38,11 @@ struct TabModel: Equatable, Codable {
     func isFilled(_ id: WindowID) -> Bool { filled.contains(id) }
 
     func split(containing id: WindowID) -> Split? {
-        splits.first { $0.contains(id) }
+        splitIndex(containing: id).map { splits[$0] }
+    }
+
+    private func splitIndex(containing id: WindowID) -> Int? {
+        splits.firstIndex { $0.contains(id) }
     }
 
     func screen(of id: WindowID) -> CGDirectDisplayID? { screens[id] }
@@ -148,9 +152,7 @@ struct TabModel: Equatable, Codable {
 
     // The same orientation undoes the split; the other one turns it.
     mutating func pressSplitKey(on id: WindowID, isStacked: Bool) -> SplitKeyResult {
-        guard let index = splits.firstIndex(where: { $0.contains(id) }) else {
-            return .notInSplit
-        }
+        guard let index = splitIndex(containing: id) else { return .notInSplit }
         if splits[index].isStacked == isStacked {
             splits.remove(at: index)
             return .undone
@@ -160,13 +162,11 @@ struct TabModel: Equatable, Codable {
     }
 
     mutating func swapSplitHalves(containing id: WindowID) {
-        guard let index = splits.firstIndex(where: { $0.contains(id) }) else { return }
-        splits[index].swapHalves()
+        splitIndex(containing: id).map { splits[$0].swapHalves() }
     }
 
     mutating func resizeSplit(containing id: WindowID, by points: CGFloat, in area: CGRect) {
-        guard let index = splits.firstIndex(where: { $0.contains(id) }) else { return }
-        splits[index].resize(id, by: points, in: area)
+        splitIndex(containing: id).map { splits[$0].resize(id, by: points, in: area) }
     }
 
     // MARK: Scratchpad

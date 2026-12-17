@@ -259,16 +259,8 @@ final class TabController: NSObject {
         Self.sortedWindowIDs(windows.ids.filter(isTabbed))
     }
 
-    static func sortedWindowIDs<S: Sequence>(_ ids: S) -> [WindowID]
-    where S.Element == WindowID {
-        ids.sorted { lhs, rhs in
-            switch (Int(lhs), Int(rhs)) {
-            case let (l?, r?): l < r
-            case (_?, nil): true
-            case (nil, _?): false
-            case (nil, nil): lhs < rhs
-            }
-        }
+    static func sortedWindowIDs(_ ids: some Sequence<WindowID>) -> [WindowID] {
+        ids.sorted { (Int($0) ?? 0) < (Int($1) ?? 0) }
     }
 
     private func observeCommands() {

@@ -71,7 +71,7 @@ extension TabController {
 
     // Never below a reachable size on either side, so a window cannot be shrunk out of reach.
     private func resizeFloating(_ window: AXWindow, by change: (width: CGFloat, height: CGFloat)) {
-        guard !model.isFilled(window.id), let frame = window.frame else { return }
+        guard let frame = window.frame else { return }
         let size = CGSize(
             width: max(frame.width + change.width, Self.minFloatingSize),
             height: max(frame.height + change.height, Self.minFloatingSize))

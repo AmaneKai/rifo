@@ -20,11 +20,7 @@ enum WindowServer {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]]
         else { return [] }
-        return windows(from: list)
-    }
-
-    static func windows(from list: [[String: Any]]) -> [OnScreenWindow] {
-        list.compactMap { info in
+        return list.compactMap { info in
             guard info[kCGWindowLayer as String] as? Int == normalWindowLayer,
                 let number = info[kCGWindowNumber as String] as? Int, number > 0,
                 let boundsInfo = info[kCGWindowBounds as String] as? NSDictionary,

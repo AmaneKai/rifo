@@ -7,13 +7,8 @@ enum LockStatus {
 }
 
 enum Launch {
-    static func acquireLock(path: String = Config.lockPath) -> LockStatus {
-        acquireLockDescriptor(path: path).status
-    }
-
-    static func acquireLockDescriptor(path: String = Config.lockPath) -> (
-        status: LockStatus, descriptor: Int32?
-    ) {
+    static func acquireLock() -> LockStatus {
+        let path = Config.lockPath
         let directory = (path as NSString).deletingLastPathComponent
         try? FileManager.default.createDirectory(
             atPath: directory,
@@ -23,21 +18,21 @@ enum Launch {
             let reason = String(cString: strerror(errno))
             Log.error("cannot open \(path): \(reason)")
             Log.flush()
-            return (.failed, nil)
+            return .failed
         }
         // The descriptor stays open for the life of the process: closing it releases the lock.
         if lockf(descriptor, F_TLOCK, 0) != 0 {
             let lockError = errno
             close(descriptor)
             if lockError == EACCES || lockError == EAGAIN {
-                return (.alreadyRunning, nil)
+                return .alreadyRunning
             }
             let reason = String(cString: strerror(lockError))
             Log.error("cannot lock \(path): \(reason)")
             Log.flush()
-            return (.failed, nil)
+            return .failed
         }
-        return (.acquired, descriptor)
+        return .acquired
     }
 
     // Commands go to the running instance, which owns the menu bar and the tab order.
