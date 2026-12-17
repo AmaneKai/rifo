@@ -221,7 +221,7 @@ with warnings as errors, and the tests. Run `./dev check` before pushing to see 
 result locally.
 
 Every push to `master` also packages `Rifo.app` as a download on the run. To release, tag the
-commit: `git tag v0.3 && git push origin v0.3` publishes `Rifo.zip` as a GitHub release.
+commit: `git tag v0.0.1 && git push origin v0.0.1` publishes `Rifo.zip` as a GitHub release.
 The app is signed ad hoc, so macOS asks to confirm opening it the first time.
 
 CI cannot drive real windows: it catches build failures and broken logic, not behaviour that

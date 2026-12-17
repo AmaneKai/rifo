@@ -1,7 +1,7 @@
 # CI: every push and pull request must pass the coding standards, the format lint, a build
 # with warnings as errors, and the tests.
 # CD: every push to master packages Rifo.app as a download on the run; a version tag
-# (v0.3, …) publishes it as a GitHub release.
+# (v0.0.1, …) publishes it as a GitHub release.
 #
 # Runners cannot drive real windows, so this catches build failures and broken logic, not
 # behaviour that only shows with live apps; try those on a real desktop before tagging.
