@@ -17,15 +17,10 @@ enum Log {
     nonisolated(unsafe) private static var bytesWritten: Int64 = 0
     private static let file: FileHandle? = openFile()
     private static let writesToTerminal = isatty(STDERR_FILENO) != 0
-    private static let verboseLock = NSLock()
-    nonisolated(unsafe) private static var _isVerbose = false
 
     // `rifo debug-log` turns on a trace of every key, window event, focus change and window
-    // move.
-    static var isVerbose: Bool {
-        get { verboseLock.withLock { _isVerbose } }
-        set { verboseLock.withLock { _isVerbose = newValue } }
-    }
+    // move. Main thread only, like everything that logs at debug level.
+    static var isVerbose = false
 
     static func error(_ message: String) { write(.error, message) }
 

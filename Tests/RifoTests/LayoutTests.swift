@@ -251,22 +251,6 @@ struct DisplayTests {
         #expect(frame.width == 720 && frame.height == 417)
     }
 
-    @Test func centeredHandlesZeroNegativeAndOddDimensions() {
-        let oddArea = CGRect(x: 10, y: 20, width: 101, height: 103)
-        let oddDisplay = Display(
-            id: 3, number: 3, frame: CGRect(x: 10, y: 0, width: 101, height: 123),
-            tileArea: oddArea)
-        for scale: CGFloat in [0, -0.5] {
-            let frame = oddDisplay.centered(scale: scale)
-            #expect(!frame.isNull)
-            #expect(frame.size == .zero)
-            #expect(frame.midX == oddArea.midX && frame.midY == oddArea.midY)
-        }
-        let tiny = oddDisplay.centered(scale: 0.001)
-        #expect(!tiny.isNull)
-        #expect(tiny.midX == oddArea.midX && tiny.midY == oddArea.midY)
-    }
-
     @Test func centeredClampsLargeAndNonFiniteScalesToFullArea() {
         for scale: CGFloat in [1.5, .nan, .infinity, -.infinity] {
             #expect(left.centered(scale: scale) == area)

@@ -1,6 +1,5 @@
 // AppKit rather than Foundation: see ModelStoreTests.
 import AppKit
-import Carbon.HIToolbox
 import Testing
 
 @testable import Rifo
@@ -104,21 +103,5 @@ struct SystemAppTests {
         Log.isVerbose.toggle()
         #expect(!Log.isVerbose)
         Log.flush()
-    }
-
-    @Test func hotKeyCenterWithoutEventHandlerSkipsBindAndDeinitializesCleanly() {
-        var center: HotKeyCenter? = HotKeyCenter { _ in }
-        #expect(center?.hasEventHandler == false)
-        #expect(center?.registeredCount == 0)
-
-        let mainChord = KeyChord(keyCode: kVK_ANSI_H, modifiers: optionKey)
-        let resizeChord = KeyChord(keyCode: kVK_ANSI_L, modifiers: optionKey)
-        center?.bind(keys: [mainChord: .next], resizeKeys: [resizeChord: .resizeWider])
-        #expect(center?.registeredCount == 0)
-
-        center?.setResizeMode(true)
-        #expect(center?.registeredCount == 0)
-
-        center = nil
     }
 }

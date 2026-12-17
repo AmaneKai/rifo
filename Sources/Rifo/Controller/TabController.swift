@@ -46,13 +46,9 @@ final class TabController: NSObject {
     var recheckPending = false
     private var refreshPending = false
     private var started = false
-    private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
+    private var observers: [NSObjectProtocol] = []
 
     var focused: WindowID? { focus.current }
-
-    deinit {
-        for (center, token) in observers { center.removeObserver(token) }
-    }
 
     func start() {
         guard !started else { return }
@@ -281,20 +277,19 @@ final class TabController: NSObject {
             let observer = center.addObserver(
                 forName: command.notificationName, object: nil, queue: .main
             ) { [weak self] _ in self?.handle(command) }
-            observers.append((center, observer))
+            observers.append(observer)
         }
     }
 
     // A display change asks every window for its new frame afresh.
     private func observeScreens() {
-        let center = NotificationCenter.default
-        let observer = center.addObserver(
+        let observer = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil,
             queue: .main
         ) { [weak self] _ in
             self?.placement = Placement()
             self?.scheduleRefresh()
         }
-        observers.append((center, observer))
+        observers.append(observer)
     }
 }

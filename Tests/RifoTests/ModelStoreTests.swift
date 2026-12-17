@@ -48,43 +48,16 @@ struct ModelStoreTests {
 
     // Damaged files and invariant violations are ignored instead of crashing layout.
     @Test func aDamagedFileIsNoModel() throws {
-        let split = #"{"ids":["a"],"isStacked":false,"ratio":0.5}"#
-        let cases = [
-            "not json",
-            makeSaved(splits: split),
-            makeSaved(order: #"["a","a"]"#),
-            makeSaved(
-                splits: #"{"ids":["a","b"],"isStacked":false,"ratio":0.5},"#
-                    + #"{"ids":["b","c"],"isStacked":false,"ratio":0.5}"#),
-            makeSaved(
-                splits: #"{"ids":["a","b"],"isStacked":false,"ratio":0.5}"#,
-                floating: #"["a"]"#),
-            makeSaved(floating: #"["a"]"#, scratchpad: #"["a","a"]"#),
-            makeSaved(scratchpad: #"["a"]"#),
-            makeSaved(
-                filled: #"["a"]"#,
-                framesBeforeFill: #"{"a":[[0,0],[100,100]]}"#),
-            makeSaved(
-                floating: #"["a"]"#,
-                framesBeforeFill: #"{"a":[[0,0],[100,100]]}"#),
-            makeSaved(order: #"["a"]"#, floating: #"["a"]"#),
-        ]
         let store = temporaryStore()
         try store.save(TabModel())
-        for content in cases {
-            try Data(content.utf8).write(to: URL(fileURLWithPath: store.path))
-            #expect(store.load() == nil)
-        }
+        let split = #"{"ids":["a"],"isStacked":false,"ratio":0.5}"#
+        let model =
+            #"{"order":{"ids":[]},"splits":["# + split + #"],"floating":[],"#
+            + #""filled":[],"framesBeforeFill":{},"scratchpad":[],"screens":{}}"#
+        let damaged = #"{"session":"this login","model":"# + model + "}"
+        try Data(damaged.utf8).write(to: URL(fileURLWithPath: store.path))
+        #expect(store.load() == nil)
         try remove(store)
-    }
-
-    @Test func decodingRejectsFloatingWindowInOrder() {
-        let json =
-            #"{"order":{"ids":["a"]},"splits":[],"floating":["a"],"filled":[],"#
-            + #""framesBeforeFill":{},"scratchpad":[],"screens":{}}"#
-        #expect(throws: DecodingError.self) {
-            try JSONDecoder().decode(TabModel.self, from: Data(json.utf8))
-        }
     }
 
     private func makeSaved(

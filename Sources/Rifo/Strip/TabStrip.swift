@@ -31,13 +31,6 @@ final class TabStrip {
         rebuild()
     }
 
-    deinit {
-        if let screenObserver {
-            NotificationCenter.default.removeObserver(screenObserver)
-        }
-        panels.values.forEach { $0.orderOut(nil) }
-    }
-
     func show(_ screens: [ScreenTabs], mode: String?) {
         let currentSignatures = NSScreen.screens.map(ScreenSignature.init)
         let screensChanged = currentSignatures != screenSignatures

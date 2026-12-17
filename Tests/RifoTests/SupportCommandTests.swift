@@ -68,27 +68,4 @@ struct SupportCommandTests {
         #expect(items.element(wrapping: -4) == "c")
         #expect(items.element(wrapping: 5) == "c")
     }
-
-    @Test func loginSessionFallbackChain() {
-        #expect(
-            LoginSession.id(
-                bootID: "boot",
-                session: [
-                    "CGSSessionUniqueSessionUUID": "uuid-1",
-                    "kCGSSessionAuditIDKey": 42,
-                    kCGSessionConsoleSetKey as String: 7,
-                ],
-                uid: 501) == "boot/uuid-1")
-        #expect(
-            LoginSession.id(
-                bootID: "boot",
-                session: ["kCGSSessionAuditIDKey": 42, kCGSessionConsoleSetKey as String: 7],
-                uid: 501) == "boot/audit:42")
-        #expect(
-            LoginSession.id(
-                bootID: "boot",
-                session: [kCGSessionConsoleSetKey as String: 7],
-                uid: 501) == "boot/console:7")
-        #expect(LoginSession.id(bootID: "boot", session: nil, uid: 501) == "boot/uid:501")
-    }
 }

@@ -48,15 +48,9 @@ final class StripControl: NSSegmentedControl {
 
     // Lower-left corner of the tab holding the window, in this control's coordinates.
     func anchorPoint(for id: WindowID) -> NSPoint? {
-        guard bounds.width > 0, bounds.height > 0,
-            let index = tabs.firstIndex(where: { $0.contains(id) })
-        else { return nil }
+        guard let index = tabs.firstIndex(where: { $0.contains(id) }) else { return nil }
         let tabWidth = bounds.width / CGFloat(tabs.count)
-        let visualIndex =
-            userInterfaceLayoutDirection == .rightToLeft ? tabs.count - 1 - index : index
-        return NSPoint(
-            x: bounds.minX + CGFloat(visualIndex) * tabWidth,
-            y: isFlipped ? bounds.maxY : bounds.minY)
+        return NSPoint(x: CGFloat(index) * tabWidth, y: isFlipped ? bounds.maxY : bounds.minY)
     }
 
     @objc private func segmentClicked() {

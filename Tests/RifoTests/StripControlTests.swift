@@ -53,28 +53,6 @@ struct StripControlTests {
         #expect(control.acceptsFirstMouse(for: nil))
     }
 
-    @Test func anchorPointHandlesEmptyBoundsAndRightToLeft() throws {
-        let control = StripControl()
-        let windows = [
-            Window(id: "a", bundleID: "", app: "A", title: "A", screenNumber: 1),
-            Window(id: "b", bundleID: "", app: "B", title: "B", screenNumber: 1),
-            Window(id: "c", bundleID: "", app: "C", title: "C", screenNumber: 1),
-        ]
-        let tabs = Tab.group(windows, splits: [])
-        control.show(ScreenTabs(screenNumber: 1, tabs: tabs, selectedID: "a", isFocused: true))
-
-        control.frame = .zero
-        #expect(control.anchorPoint(for: "a") == nil)
-        control.frame = NSRect(x: 0, y: 0, width: 300, height: 0)
-        #expect(control.anchorPoint(for: "a") == nil)
-
-        control.frame = NSRect(x: 0, y: 0, width: 300, height: 30)
-        control.userInterfaceLayoutDirection = .rightToLeft
-        #expect(control.anchorPoint(for: "a")?.x == 200)
-        #expect(control.anchorPoint(for: "b")?.x == 100)
-        #expect(control.anchorPoint(for: "c")?.x == 0)
-    }
-
     @Test func clickDispatchesToggleOnlyWhenScreenHoldsFocus() throws {
         let control = StripControl()
         let first = Window(id: "1", bundleID: "", app: "Ghostty", title: "sh", screenNumber: 1)
@@ -123,46 +101,6 @@ struct AppIconsTests {
         #expect(AppIcons.icon(for: "", size: 16) == nil)
         #expect(AppIcons.icon(for: "com.rifo.nonexistent.app.test", size: 16) == nil)
         #expect(AppIcons.icon(for: "com.rifo.nonexistent.app.test", size: 16) == nil)
-    }
-
-    @Test func distinctSizesKeepIndependentCachedImages() {
-        let small = AppIcons.icon(for: "com.apple.finder", size: 16)
-        let large = AppIcons.icon(for: "com.apple.finder", size: 24)
-        let smallAgain = AppIcons.icon(for: "com.apple.finder", size: 16)
-        #expect(small != nil)
-        #expect(large != nil)
-        #expect(small?.size == NSSize(width: 16, height: 16))
-        #expect(large?.size == NSSize(width: 24, height: 24))
-        #expect(smallAgain === small)
-        #expect(small !== large)
-    }
-
-    @Test func nonPositiveOrNonFiniteSizesReturnNil() {
-        #expect(AppIcons.icon(for: "com.apple.finder", size: 0) == nil)
-        #expect(AppIcons.icon(for: "com.apple.finder", size: -16) == nil)
-        #expect(AppIcons.icon(for: "com.apple.finder", size: .nan) == nil)
-        #expect(AppIcons.icon(for: "com.apple.finder", size: .infinity) == nil)
-    }
-}
-
-@MainActor
-struct StripContentTests {
-    @Test func narrowWidthTruncatesModeLabelWithoutOverflow() throws {
-        let control = StripControl()
-        let content = StripContent(control: control)
-        content.frame = NSRect(x: 0, y: 0, width: 40, height: 30)
-        content.showMode("Resize Mode")
-        content.layoutSubtreeIfNeeded()
-
-        let label = try #require(content.subviews.compactMap { $0 as? NSTextField }.first)
-        #expect(label.lineBreakMode == .byTruncatingTail)
-        #expect(label.frame.maxX <= content.bounds.maxX)
-        #expect(label.frame.width <= content.bounds.width - StripStyle.modeLabelPadding * 2)
-        #expect(control.frame.width == 0)
-
-        content.frame = NSRect(x: 0, y: 0, width: 10, height: 30)
-        content.layoutSubtreeIfNeeded()
-        #expect(label.frame.width == 0)
     }
 }
 

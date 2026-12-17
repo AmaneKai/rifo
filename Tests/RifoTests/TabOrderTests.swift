@@ -58,15 +58,4 @@ struct TabOrderTests {
         order.move(["a"], past: ["missing"], forward: false)
         #expect(order.ids == ["b", "c", "a"])
     }
-
-    @Test func codableRejectsDuplicatesAndRoundTripsValidOrder() throws {
-        let valid = TabOrder(ids: ["a", "b", "c"])
-        let data = try JSONEncoder().encode(valid)
-        #expect(try JSONDecoder().decode(TabOrder.self, from: data) == valid)
-
-        let duplicateJSON = #"{"ids":["a","b","a"]}"#
-        #expect(throws: (any Error).self) {
-            try JSONDecoder().decode(TabOrder.self, from: Data(duplicateJSON.utf8))
-        }
-    }
 }

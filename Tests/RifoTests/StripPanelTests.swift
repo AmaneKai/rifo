@@ -116,19 +116,6 @@ struct StripPanelTests {
         #expect(!panel.collectionBehavior.contains(.fullScreenAuxiliary))
     }
 
-    @Test func degenerateFramesClampToNonNegativeBounds() {
-        let tinyVisible = NSRect(x: 10, y: 20, width: 8, height: 4)
-        #expect(StripPanel.frame(forVisibleFrame: tinyVisible) == tinyVisible)
-        #expect(StripPanel.frame(forVisibleFrame: .zero) == .zero)
-
-        let tinyCapsule = StripPanel.capsuleFrame(in: NSRect(x: 0, y: 0, width: 4, height: 2))
-        #expect(tinyCapsule.width == 0 && tinyCapsule.height == 0)
-        #expect(tinyCapsule.origin.x.isFinite && tinyCapsule.origin.y.isFinite)
-
-        let zeroCapsule = StripPanel.capsuleFrame(in: .zero)
-        #expect(zeroCapsule == .zero)
-    }
-
     private func sampleTabs(isFocused: Bool = true) -> ScreenTabs {
         let windows = ["Ghostty", "Brave Browser", "Discord"].enumerated().map { index, app in
             Window(id: String(index), bundleID: "", app: app, title: app, screenNumber: 1)

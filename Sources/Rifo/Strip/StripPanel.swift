@@ -27,7 +27,8 @@ final class StripPanel: NSPanel {
         let root = NSView()
         root.addSubview(capsule)
         contentView = root
-        capsule.frame = Self.capsuleFrame(in: root.bounds)
+        capsule.frame = root.bounds.insetBy(
+            dx: StripStyle.margin.width, dy: StripStyle.margin.height)
         capsule.autoresizingMask = [.width, .height]
     }
 
@@ -50,22 +51,10 @@ final class StripPanel: NSPanel {
     }
 
     static func frame(on screen: NSScreen) -> NSRect {
-        frame(forVisibleFrame: screen.visibleFrame)
-    }
-
-    static func frame(forVisibleFrame visible: NSRect) -> NSRect {
-        let height = max(0, min(StripStyle.height, visible.height))
+        let visible = screen.visibleFrame
         return NSRect(
-            x: visible.minX, y: visible.maxY - height,
-            width: max(0, visible.width), height: height)
-    }
-
-    static func capsuleFrame(in bounds: NSRect) -> NSRect {
-        let width = max(0, bounds.width - StripStyle.margin.width * 2)
-        let height = max(0, bounds.height - StripStyle.margin.height * 2)
-        let x = bounds.minX + min(StripStyle.margin.width, max(0, bounds.width) / 2)
-        let y = bounds.minY + min(StripStyle.margin.height, max(0, bounds.height) / 2)
-        return NSRect(x: x, y: y, width: width, height: height)
+            x: visible.minX, y: visible.maxY - StripStyle.height,
+            width: visible.width, height: StripStyle.height)
     }
 
     // Liquid Glass where the system has it, the older frosted material otherwise.

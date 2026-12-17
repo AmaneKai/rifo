@@ -1,6 +1,6 @@
 // The order of the tabs, across all screens: each bar shows its own screen's share of it.
 // Never holds an id twice.
-struct TabOrder: Equatable {
+struct TabOrder: Equatable, Codable {
     private(set) var ids: [WindowID]
 
     init(ids: [WindowID] = []) {
@@ -50,21 +50,5 @@ struct TabOrder: Equatable {
 
     mutating func removeAll(where shouldRemove: (WindowID) -> Bool) {
         ids.removeAll(where: shouldRemove)
-    }
-}
-
-extension TabOrder: Codable {
-    private enum CodingKeys: String, CodingKey {
-        case ids
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let ids = try container.decode([WindowID].self, forKey: .ids)
-        guard Set(ids).count == ids.count else {
-            throw DecodingError.dataCorruptedError(
-                forKey: .ids, in: container, debugDescription: "duplicate window ids in tab order")
-        }
-        self.ids = ids
     }
 }
