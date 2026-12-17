@@ -13,11 +13,17 @@ extension TabController {
             }
             model.place(window.id, on: Display.containing(window.frame, in: displays)?.id)
         }
+        alignSplitScreens(liveDisplays: liveDisplays)
     }
 
     // A tab's screen is the one it was given; a floating window's is the one it is on.
     func displayOf(_ id: WindowID) -> Display? {
         if isTabbed(id), let display = displays.first(where: { $0.id == model.screen(of: id) }) {
+            return display
+        }
+        if model.isFloating(id), let hint = pendingFloatingDisplay[id], Date() < hint.until,
+            let display = displays.first(where: { $0.id == hint.display })
+        {
             return display
         }
         guard let frame = onScreen.first(where: { $0.id == id })?.frame else { return nil }
@@ -28,15 +34,21 @@ extension TabController {
     // takes it whole. Floating windows are left where they are, unless filled.
     func applyLayout() {
         let now = Date()
+        var needsRecheck = false
+        var laidOut: Set<WindowID> = []
         for window in onScreen {
             guard let entry = windows[window.id], !entry.window.isFullScreen,
-                let target = target(for: window.id),
-                placement.needsMove(window.id, to: target, from: window.frame, at: now)
+                let target = target(for: window.id)
+            else { continue }
+            laidOut.insert(window.id)
+            guard placement.needsMove(window.id, to: target, from: window.frame, at: now)
             else { continue }
             Log.debug("move window \(window.id) from \(window.frame) to \(target)")
             entry.window.setFrame(target)
-            scheduleRecheck()
+            needsRecheck = true
         }
+        placement.keepAttempts(for: laidOut)
+        if needsRecheck || placement.hasPendingAttempt { scheduleRecheck() }
     }
 
     // An app that ignores a move sends no event, so rifo looks again itself.
@@ -82,5 +94,35 @@ extension TabController {
     // Both halves showing on the same screen; otherwise each fills the area on its own.
     private func isWhole(_ split: Split, on display: CGDirectDisplayID) -> Bool {
         split.ids.allSatisfy { isPresent($0) && model.screen(of: $0) == display }
+    }
+
+    private func alignSplitScreens(liveDisplays: Set<CGDirectDisplayID>) {
+        for split in model.splits {
+            guard let target = liveScreen(for: split, liveDisplays: liveDisplays) else { continue }
+            for id in split.ids where model.screen(of: id) != target {
+                model.place(id, on: target)
+            }
+        }
+    }
+
+    private func liveScreen(
+        for split: Split, liveDisplays: Set<CGDirectDisplayID>
+    ) -> CGDirectDisplayID? {
+        if let focused, split.contains(focused), let screen = model.screen(of: focused),
+            liveDisplays.contains(screen)
+        {
+            return screen
+        }
+        for id in split.ids where isPresent(id) {
+            if let screen = model.screen(of: id), liveDisplays.contains(screen) {
+                return screen
+            }
+        }
+        for id in split.ids {
+            if let screen = model.screen(of: id), liveDisplays.contains(screen) {
+                return screen
+            }
+        }
+        return nil
     }
 }

@@ -9,8 +9,15 @@ enum RifoApp {
 
     static func main() {
         if let argument = CommandLine.arguments.dropFirst().first { Launch.send(argument) }
-        // Another instance already runs the tabs; leaving quietly lets login hooks rerun.
-        guard Launch.acquireLock() else { exit(EXIT_SUCCESS) }
+        switch Launch.acquireLock() {
+        case .acquired:
+            break
+        case .alreadyRunning:
+            // Another instance already runs the tabs; leaving quietly lets login hooks rerun.
+            exit(EXIT_SUCCESS)
+        case .failed:
+            exit(EXIT_FAILURE)
+        }
         AX.configure()
         let session = SessionMarker(path: Config.sessionPath)
         startDiagnostics(session)

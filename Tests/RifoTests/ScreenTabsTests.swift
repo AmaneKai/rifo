@@ -27,10 +27,12 @@ struct ScreenTabsTests {
 
         #expect(screens.map(\.screenNumber) == [1, 2])
         #expect(screens[0].isFocused)
+        #expect(screens[0].holdsFocus)
         #expect(screens[0].selectedID == "b")
         #expect(screens[0].tabs.map(\.ids) == [["a"], ["b"]])
 
         #expect(!screens[1].isFocused)
+        #expect(!screens[1].holdsFocus)
         #expect(screens[1].selectedID == "d")
         #expect(screens[1].tabs.map(\.ids) == [["d", "c"]])
     }
@@ -41,5 +43,17 @@ struct ScreenTabsTests {
             windows, splits: [], focusedID: "a", focusedScreen: 1, frontToBack: ["a"])
         #expect(screens.count == 2)
         #expect(screens[1].selectedID == "b")
+    }
+
+    @Test func holdsFocusTracksWhetherFocusedWindowIsOnThatScreen() {
+        let windows = [window("a", screen: 1), window("b", screen: 2)]
+        let screens = ScreenTabs.build(
+            windows, splits: [], focusedID: "floating", focusedScreen: 1,
+            frontToBack: ["a", "b"])
+        #expect(screens[0].isFocused && !screens[0].holdsFocus)
+        #expect(!screens[1].isFocused && !screens[1].holdsFocus)
+
+        let explicit = ScreenTabs(screenNumber: 1, tabs: [], selectedID: nil, isFocused: true)
+        #expect(!explicit.holdsFocus)
     }
 }

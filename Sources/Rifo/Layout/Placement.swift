@@ -26,6 +26,8 @@ struct Placement {
     private var attempts: [WindowID: Attempt] = [:]
     private var refusals: [WindowID: Refusal] = [:]
 
+    var hasPendingAttempt: Bool { !attempts.isEmpty }
+
     // True to move the window now. After a true, look again once `settleTime` has passed: an
     // app that ignored the move reports nothing that would bring another look.
     mutating func needsMove(
@@ -50,6 +52,12 @@ struct Placement {
             return false
         }
         return ask(id, target, count: attempt.count + 1, at: now)
+    }
+
+    // Moves asked of windows no longer being laid out, such as one minimised part way, are
+    // dropped: nothing would ever settle them. Refusals are kept for when they come back.
+    mutating func keepAttempts(for ids: Set<WindowID>) {
+        attempts = attempts.filter { ids.contains($0.key) }
     }
 
     mutating func forget(_ id: WindowID) {

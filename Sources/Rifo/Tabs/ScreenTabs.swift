@@ -4,6 +4,21 @@ struct ScreenTabs: Equatable {
     let tabs: [Tab]
     let selectedID: WindowID?
     let isFocused: Bool
+    let holdsFocus: Bool
+
+    init(
+        screenNumber: Int,
+        tabs: [Tab],
+        selectedID: WindowID?,
+        isFocused: Bool,
+        holdsFocus: Bool = false
+    ) {
+        self.screenNumber = screenNumber
+        self.tabs = tabs
+        self.selectedID = selectedID
+        self.isFocused = isFocused
+        self.holdsFocus = holdsFocus
+    }
 
     // `windows` must already be in tab order; grouping keeps that order within each screen.
     static func build(
@@ -24,7 +39,8 @@ struct ScreenTabs: Equatable {
                 screenNumber: screenNumber,
                 tabs: Tab.group(members, splits: splits),
                 selectedID: holdsFocus ? focusedID : frontmost?.id,
-                isFocused: screenNumber == focusedScreen)
+                isFocused: screenNumber == focusedScreen,
+                holdsFocus: holdsFocus)
         }
     }
 }

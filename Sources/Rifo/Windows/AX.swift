@@ -116,6 +116,8 @@ struct AXWindow {
     // Native full screen: the window has a space of its own and must not be laid out.
     var isFullScreen: Bool { AX.value(element, AX.fullScreenAttribute) ?? false }
 
+    var isMinimized: Bool { AX.value(element, kAXMinimizedAttribute) ?? false }
+
     // Fixed-size windows, such as Calculator's, cannot fill a tab and float instead.
     var isResizable: Bool {
         var settable: DarwinBoolean = false

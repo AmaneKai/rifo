@@ -35,6 +35,7 @@ final class TabStrip {
         if let screenObserver {
             NotificationCenter.default.removeObserver(screenObserver)
         }
+        panels.values.forEach { $0.orderOut(nil) }
     }
 
     func show(_ screens: [ScreenTabs], mode: String?) {
@@ -66,10 +67,10 @@ final class TabStrip {
         for (index, screen) in screens.enumerated() {
             let panel = StripPanel(screen: screen)
             panel.control.onSelect = { [weak self] id in self?.onSelect?(id) }
-            panel.orderFrontRegardless()
             panels[index + 1] = panel
         }
         apply()
+        panels.values.forEach { $0.orderFrontRegardless() }
     }
 
     private func apply() {

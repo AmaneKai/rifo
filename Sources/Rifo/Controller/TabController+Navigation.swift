@@ -7,7 +7,12 @@ extension TabController {
         let tabs = visibleTabs()
         guard let anchorID = currentTabWindow(in: tabs),
             let current = tabs.firstIndex(where: { $0.contains(anchorID) })
-        else { return }
+        else {
+            if !command.movesWindow, command.offset != 0, tabs.isEmpty {
+                _ = crossScreen(by: command.offset)
+            }
+            return
+        }
         if command.movesWindow {
             move(anchorID, in: tabs, from: current, by: command.offset)
         } else {
@@ -87,7 +92,9 @@ extension TabController {
     // Back to the previous window, wherever it is; pressing it again returns, like cmd+tab
     // does for apps.
     func focusRecent() {
-        guard let previous = focus.previous, windows.contains(previous) else { return }
+        guard let previous = focus.previous, let entry = windows[previous],
+            !entry.window.isMinimized
+        else { return }
         focusWindow(previous)
     }
 
@@ -101,7 +108,10 @@ extension TabController {
         }
         let targetIndex = current + offset
         guard tabs.indices.contains(targetIndex) else { return }
-        model.moveTab(tab.ids, past: tabs[targetIndex].ids, forward: offset > 0)
+        let moving = model.split(containing: focusedID)?.ids ?? tab.ids
+        let target = tabs[targetIndex]
+        let past = target.ids.first.flatMap { model.split(containing: $0)?.ids } ?? target.ids
+        model.moveTab(moving, past: past, forward: offset > 0)
     }
 
     // The focused window when it is a tab here, otherwise the one showing in front.

@@ -67,6 +67,7 @@ struct ModelStoreTests {
             makeSaved(
                 floating: #"["a"]"#,
                 framesBeforeFill: #"{"a":[[0,0],[100,100]]}"#),
+            makeSaved(order: #"["a"]"#, floating: #"["a"]"#),
         ]
         let store = temporaryStore()
         try store.save(TabModel())
@@ -75,6 +76,15 @@ struct ModelStoreTests {
             #expect(store.load() == nil)
         }
         try remove(store)
+    }
+
+    @Test func decodingRejectsFloatingWindowInOrder() {
+        let json =
+            #"{"order":{"ids":["a"]},"splits":[],"floating":["a"],"filled":[],"#
+            + #""framesBeforeFill":{},"scratchpad":[],"screens":{}}"#
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(TabModel.self, from: Data(json.utf8))
+        }
     }
 
     private func makeSaved(

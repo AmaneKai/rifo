@@ -37,7 +37,8 @@ def package(output: pathlib.Path = PACKAGE_DIRECTORY) -> None:
     release = shell.ROOT / ".build" / "release"
     shell.run("swift", "build", "--configuration", "release")
     app = output / "Rifo.app"
-    shutil.rmtree(app, ignore_errors=True)
+    if app.exists():
+        shutil.rmtree(app)
     (app / "Contents" / "MacOS").mkdir(parents=True)
     shutil.copy(shell.ROOT / "Bundle" / "Info.plist", app / "Contents" / "Info.plist")
     shutil.copy(release / "rifo", app / "Contents" / "MacOS" / "rifo")
@@ -51,11 +52,18 @@ def package(output: pathlib.Path = PACKAGE_DIRECTORY) -> None:
 def install() -> None:
     """Installs in ~/Applications, starts it now and at login, and links ~/.local/bin/rifo."""
     package(PACKAGE_DIRECTORY)
-    replace_tree(PACKAGE_DIRECTORY / "Rifo.app", APP)
-    replace_tree(PACKAGE_DIRECTORY / "rifo.dSYM", SYMBOLS)
-    link_command()
-    write_agent()
-    restart()
+    stop()
+    try:
+        replace_tree(PACKAGE_DIRECTORY / "Rifo.app", APP)
+        replace_tree(PACKAGE_DIRECTORY / "rifo.dSYM", SYMBOLS)
+        link_command()
+        write_agent()
+    except BaseException:
+        # A failed update must not leave nothing running.
+        if AGENT.exists() and BINARY.exists():
+            start()
+        raise
+    start()
     print(f"installed {APP} and started it")
 
 
@@ -70,8 +78,14 @@ def sign(app: pathlib.Path) -> None:
 def replace_tree(source: pathlib.Path, destination: pathlib.Path) -> None:
     """`ditto` rather than a copy in Python: it keeps what a signed bundle needs."""
     destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.rmtree(destination, ignore_errors=True)
-    shell.run("ditto", source, destination)
+    # Copied beside the old one first, so a failed copy leaves the old one whole.
+    copy = destination.with_name(destination.name + ".new")
+    if copy.exists():
+        shutil.rmtree(copy)
+    shell.run("ditto", source, copy)
+    if destination.exists():
+        shutil.rmtree(destination)
+    copy.rename(destination)
 
 
 def link_command() -> None:
@@ -102,14 +116,23 @@ def write_agent() -> None:
         plistlib.dump(agent(), file)
 
 
-def restart() -> None:
+def stop() -> None:
     uid = str(os.getuid())
     domain = f"gui/{uid}"
     # Both fail harmlessly when nothing is running.
     subprocess.run(["launchctl", "bootout", f"{domain}/{LABEL}"], capture_output=True)
     subprocess.run(["pkill", "-u", uid, "-x", "rifo"], capture_output=True)
     wait_for_exit()
+
+
+def start() -> None:
+    domain = f"gui/{os.getuid()}"
     shell.run("launchctl", "bootstrap", domain, AGENT)
+
+
+def restart() -> None:
+    stop()
+    start()
 
 
 def wait_for_exit() -> None:

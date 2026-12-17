@@ -1,31 +1,43 @@
 import Foundation
 
+enum LockStatus {
+    case acquired
+    case alreadyRunning
+    case failed
+}
+
 enum Launch {
-    static func acquireLock() -> Bool {
-        let directory = (Config.lockPath as NSString).deletingLastPathComponent
+    static func acquireLock(path: String = Config.lockPath) -> LockStatus {
+        acquireLockDescriptor(path: path).status
+    }
+
+    static func acquireLockDescriptor(path: String = Config.lockPath) -> (
+        status: LockStatus, descriptor: Int32?
+    ) {
+        let directory = (path as NSString).deletingLastPathComponent
         try? FileManager.default.createDirectory(
             atPath: directory,
             withIntermediateDirectories: true)
-        let descriptor = open(
-            Config.lockPath, O_CREAT | O_RDWR | O_CLOEXEC, Config.lockFileMode)
+        let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC, Config.lockFileMode)
         guard descriptor >= 0 else {
             let reason = String(cString: strerror(errno))
-            Log.error("cannot open \(Config.lockPath): \(reason)")
+            Log.error("cannot open \(path): \(reason)")
             Log.flush()
-            return false
+            return (.failed, nil)
         }
         // The descriptor stays open for the life of the process: closing it releases the lock.
         if lockf(descriptor, F_TLOCK, 0) != 0 {
             let lockError = errno
-            if lockError != EACCES, lockError != EAGAIN {
-                let reason = String(cString: strerror(lockError))
-                Log.error("cannot lock \(Config.lockPath): \(reason)")
-                Log.flush()
-            }
             close(descriptor)
-            return false
+            if lockError == EACCES || lockError == EAGAIN {
+                return (.alreadyRunning, nil)
+            }
+            let reason = String(cString: strerror(lockError))
+            Log.error("cannot lock \(path): \(reason)")
+            Log.flush()
+            return (.failed, nil)
         }
-        return true
+        return (.acquired, descriptor)
     }
 
     // Commands go to the running instance, which owns the menu bar and the tab order.

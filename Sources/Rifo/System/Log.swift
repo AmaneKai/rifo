@@ -17,10 +17,15 @@ enum Log {
     nonisolated(unsafe) private static var bytesWritten: Int64 = 0
     private static let file: FileHandle? = openFile()
     private static let writesToTerminal = isatty(STDERR_FILENO) != 0
+    private static let verboseLock = NSLock()
+    nonisolated(unsafe) private static var _isVerbose = false
 
     // `rifo debug-log` turns on a trace of every key, window event, focus change and window
-    // move. Main thread only, like everything that logs at debug level.
-    static var isVerbose = false
+    // move.
+    static var isVerbose: Bool {
+        get { verboseLock.withLock { _isVerbose } }
+        set { verboseLock.withLock { _isVerbose = newValue } }
+    }
 
     static func error(_ message: String) { write(.error, message) }
 
@@ -77,11 +82,13 @@ enum Log {
 
     private static func rotateIfLarge(_ path: String, _ descriptor: Int32) {
         guard bytesWritten > maxFileSize else { return }
+        // Reset before attempting so a failed rotation backs off for another `maxFileSize`.
+        bytesWritten = 0
         let previous = path + ".1"
         try? FileManager.default.removeItem(atPath: previous)
         guard (try? FileManager.default.copyItem(atPath: path, toPath: previous)) != nil else {
             return
         }
-        if ftruncate(descriptor, 0) == 0 { bytesWritten = 0 }
+        _ = ftruncate(descriptor, 0)
     }
 }

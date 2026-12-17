@@ -14,8 +14,10 @@ struct Tab: Equatable {
         members.first { $0.id == selectedID } ?? members.first
     }
 
-    // Clicking a tab focuses it; clicking the split that is already showing switches halves.
-    func clickTarget(selectedID: WindowID?) -> WindowID? {
+    // Clicking a tab focuses it; clicking the focused split switches halves, while clicking
+    // an unfocused split focuses whichever half it is already showing.
+    func clickTarget(selectedID: WindowID?, isFocused: Bool = true) -> WindowID? {
+        guard isFocused else { return shownMember(selectedID: selectedID)?.id ?? members.first?.id }
         guard let selectedID, contains(selectedID) else { return members.first?.id }
         return sibling(of: selectedID, offset: 1) ?? members.first?.id
     }

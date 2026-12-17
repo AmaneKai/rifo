@@ -16,11 +16,11 @@ enum ConfigLine {
 
         // False once the rest of the line is a comment.
         mutating func read(_ character: Character) -> Bool {
-            if escaped {
+            if let open = quote {
+                readQuoted(character, open)
+            } else if escaped {
                 append(character)
                 escaped = false
-            } else if let open = quote {
-                readQuoted(character, open)
             } else if character == "#", word == nil {
                 return false
             } else {
@@ -35,7 +35,11 @@ enum ConfigLine {
         }
 
         private mutating func readQuoted(_ character: Character, _ open: Character) {
-            if character == open {
+            if escaped {
+                if character != "\"", character != "\\" { append("\\") }
+                append(character)
+                escaped = false
+            } else if character == open {
                 quote = nil
             } else if character == "\\", open == "\"" {
                 escaped = true

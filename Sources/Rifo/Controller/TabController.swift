@@ -7,16 +7,22 @@ import AppKit
 final class TabController: NSObject {
     let strip = TabStrip()
     let watcher = WindowWatcher()
-    let store = ModelStore(path: Config.statePath, session: LoginSession.id)
+    var store = ModelStore(path: Config.statePath, session: LoginSession.id)
     var windows = WindowRegistry()
     var model = TabModel()
     var focus = FocusHistory()
     var placement = Placement()
     var restore = RestoreWait()
     var lastSaved: TabModel?
-    var lastFailedSave: TabModel?
+    // So a save that keeps failing is logged once, not on every refresh.
+    var saveFailed = false
     var pendingMinimize: [WindowID: Date] = [:]
+    // Floating windows moved across screens keep their target display briefly until WindowServer
+    // catches up.
+    var pendingFloatingDisplay: [WindowID: (display: CGDirectDisplayID, until: Date)] = [:]
     var pickerPending = false
+    // What macOS says has focus; tests stand in for it.
+    var focusedElement: () -> AXUIElement? = AX.focusedWindow
     var displays: [Display] = []
     // The window server's view, front to back: what is on the current space, and where.
     var onScreen: [OnScreenWindow] = []
@@ -98,6 +104,7 @@ final class TabController: NSObject {
         pendingMinimize = pendingMinimize.filter { id, until in
             isPresent(id) && now < until
         }
+        prunePendingFloatingDisplays(at: now)
         let anchor = focus.last
         let previousFocus = focus.current
         let report = currentFocusReport()
@@ -200,6 +207,7 @@ final class TabController: NSObject {
             focus.forget(id)
             placement.forget(id)
             pendingMinimize[id] = nil
+            pendingFloatingDisplay[id] = nil
         case .changed:
             break
         }
@@ -230,6 +238,18 @@ final class TabController: NSObject {
             focusedScreen: focusedDisplay.flatMap { numbers[$0] },
             frontToBack: onScreen.map(\.id))
         strip.show(screens, mode: resizeMode ? Config.resizeModeLabel : nil)
+    }
+
+    private func prunePendingFloatingDisplays(at now: Date) {
+        pendingFloatingDisplay = pendingFloatingDisplay.filter { id, hint in
+            guard now < hint.until, model.isFloating(id), windows.contains(id),
+                displays.contains(where: { $0.id == hint.display })
+            else { return false }
+            guard let frame = onScreen.first(where: { $0.id == id })?.frame else {
+                return true
+            }
+            return Display.containing(frame, in: displays)?.id != hint.display
+        }
     }
 
     private func currentFocusReport() -> WindowID? {

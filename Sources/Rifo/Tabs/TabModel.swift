@@ -96,6 +96,7 @@ struct TabModel: Equatable {
         framesBeforeFill[id] = nil
         splits.removeAll { $0.contains(id) }
         order.removeAll { $0 == id }
+        screens.removeValue(forKey: id)
     }
 
     // Back into the tabs, after `anchor`, on `display`: out of the scratchpad too.
@@ -111,6 +112,12 @@ struct TabModel: Equatable {
     // `frame` is where a floating window is now, to go back to; tabs need none.
     mutating func fill(_ id: WindowID, returningTo frame: CGRect?) {
         guard filled.insert(id).inserted, floating.contains(id), let frame else { return }
+        framesBeforeFill[id] = frame
+    }
+
+    // For a filled floating window that changed screens: where it goes back to from now on.
+    mutating func moveReturnFrame(of id: WindowID, to frame: CGRect) {
+        guard filled.contains(id), floating.contains(id) else { return }
         framesBeforeFill[id] = frame
     }
 
@@ -206,7 +213,7 @@ extension TabModel: Codable {
         let scratchpad = try container.decode([WindowID].self, forKey: .scratchpad)
         let screens = try container.decode([WindowID: CGDirectDisplayID].self, forKey: .screens)
         try Self.validate(
-            splits: splits, floating: floating, filled: filled,
+            order: order, splits: splits, floating: floating, filled: filled,
             framesBeforeFill: framesBeforeFill, scratchpad: scratchpad, in: container)
         self.order = order
         self.splits = splits
@@ -218,6 +225,7 @@ extension TabModel: Codable {
     }
 
     private static func validate(
+        order: TabOrder,
         splits: [Split],
         floating: Set<WindowID>,
         filled: Set<WindowID>,
@@ -225,6 +233,10 @@ extension TabModel: Codable {
         scratchpad: [WindowID],
         in container: KeyedDecodingContainer<CodingKeys>
     ) throws {
+        guard Set(order.ids).isDisjoint(with: floating) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .order, in: container, debugDescription: "floating window in order")
+        }
         let splitIDs = splits.flatMap(\.ids)
         guard Set(splitIDs).count == splitIDs.count else {
             throw DecodingError.dataCorruptedError(

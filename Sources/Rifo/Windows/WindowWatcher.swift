@@ -162,9 +162,9 @@ private final class AppWatch {
         guard primary == .success || primary == .notificationAlreadyRegistered else {
             return false
         }
-        for name in Self.secondaryNotifications {
-            subscribeSecondary(name, on: observer)
-        }
+        // An app too busy to answer is tried again as a whole, or it would stay half watched.
+        guard Self.secondaryNotifications.allSatisfy({ subscribeSecondary($0, on: observer) })
+        else { return false }
         self.observer = observer
         CFRunLoopAddSource(
             CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
@@ -189,12 +189,16 @@ private final class AppWatch {
         Unmanaged.passUnretained(self).toOpaque()
     }
 
-    private func subscribeSecondary(_ name: String, on observer: AXObserver) {
+    // False only when the app did not answer. Other failures are ones a retry would repeat.
+    private func subscribeSecondary(_ name: String, on observer: AXObserver) -> Bool {
         let status = AXObserverAddNotification(observer, element, name as CFString, refcon)
-        guard status != .success, status != .notificationUnsupported,
-            status != .notificationAlreadyRegistered
-        else { return }
+        if status == .success || status == .notificationUnsupported
+            || status == .notificationAlreadyRegistered
+        {
+            return true
+        }
         Log.debug("AXObserverAddNotification(\(name)) failed for \(app.processIdentifier)")
+        return status != .cannotComplete
     }
 
     @discardableResult
@@ -207,7 +211,10 @@ private final class AppWatch {
         let destroyed = AXObserverAddNotification(
             observer, windowElement, kAXUIElementDestroyedNotification as CFString, refcon)
         guard destroyed == .success || destroyed == .notificationAlreadyRegistered else {
-            return true
+            Log.debug(
+                "AXObserverAddNotification(destroyed) failed (\(destroyed.rawValue)) "
+                    + "for \(app.processIdentifier)")
+            return destroyed != .cannotComplete
         }
         for name in Self.windowNotifications.dropFirst() {
             AXObserverAddNotification(observer, windowElement, name as CFString, refcon)

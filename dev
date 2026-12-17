@@ -49,6 +49,9 @@ def main() -> int:
     except subprocess.CalledProcessError as error:
         # The command has already printed why.
         return error.returncode
+    except (RuntimeError, OSError) as error:
+        print(error, file=sys.stderr)
+        return 1
     except KeyboardInterrupt:
         return 130
 

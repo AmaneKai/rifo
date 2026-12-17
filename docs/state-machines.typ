@@ -129,9 +129,9 @@ starting state. The last section lists the weaknesses that drawing them exposed.
   loop(<pending>, [more events:\ ignored], angle: 0deg),
 )
 
-Commands, tab clicks, a picked split and two timers call `refresh` directly, without passing
-through this machine, so a pending refresh may run again just after one of them. A refresh is
-safe to repeat.
+Commands, tab clicks, a picked split and three timers (`restoreGrace`, `newWindowDelay`,
+`scheduleRecheck`) call `refresh` directly, without passing through this machine, so a pending
+refresh may run again just after one of them. A refresh is safe to repeat.
 ]
 
 #together[
@@ -193,8 +193,8 @@ scratchpad windows, each ⌥- after hiding shows the next in turn.
   go(<filled>, <normal>, [⌥M: put it back], bend: 25deg),
 )
 
-This is independent of whether the window floats, except that floating, sinking and the scratchpad all reset
-it to normal. A frame is remembered only for floating windows.
+This is independent of whether the window floats, except that floating, sinking, making a split and
+the scratchpad all reset it to normal. A frame is remembered only for floating windows.
 ]
 
 #together[
@@ -313,7 +313,7 @@ event.
   state((0, 0), [normal], <normal>, initial: true),
   state((1, 0), [resize mode:\ H J K L held], <resize>),
   go(<normal>, <resize>, [⌥R], bend: 25deg),
-  go(<resize>, <normal>, [Enter, Esc, ⌥R,\ or 8 s idle], bend: 25deg),
+  go(<resize>, <normal>, [Enter, Esc, ⌥R, split picker,\ reload config, or 8 s idle], bend: 25deg),
   loop(<resize>, [H J K L: resize,\ restart the 8 s], angle: 0deg),
 )
 

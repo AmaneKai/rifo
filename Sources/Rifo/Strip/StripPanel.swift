@@ -17,7 +17,7 @@ final class StripPanel: NSPanel {
         // native full-screen apps, and any window that covers the band, such as a full-screen
         // video, simply covers the strip too.
         level = .normal
-        collectionBehavior = [.stationary, .ignoresCycle]
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         hidesOnDeactivate = false
         isMovable = false
         hasShadow = false
@@ -27,8 +27,7 @@ final class StripPanel: NSPanel {
         let root = NSView()
         root.addSubview(capsule)
         contentView = root
-        capsule.frame = root.bounds.insetBy(
-            dx: StripStyle.margin.width, dy: StripStyle.margin.height)
+        capsule.frame = Self.capsuleFrame(in: root.bounds)
         capsule.autoresizingMask = [.width, .height]
     }
 
@@ -51,10 +50,22 @@ final class StripPanel: NSPanel {
     }
 
     static func frame(on screen: NSScreen) -> NSRect {
-        let visible = screen.visibleFrame
+        frame(forVisibleFrame: screen.visibleFrame)
+    }
+
+    static func frame(forVisibleFrame visible: NSRect) -> NSRect {
+        let height = max(0, min(StripStyle.height, visible.height))
         return NSRect(
-            x: visible.minX, y: visible.maxY - StripStyle.height,
-            width: visible.width, height: StripStyle.height)
+            x: visible.minX, y: visible.maxY - height,
+            width: max(0, visible.width), height: height)
+    }
+
+    static func capsuleFrame(in bounds: NSRect) -> NSRect {
+        let width = max(0, bounds.width - StripStyle.margin.width * 2)
+        let height = max(0, bounds.height - StripStyle.margin.height * 2)
+        let x = bounds.minX + min(StripStyle.margin.width, max(0, bounds.width) / 2)
+        let y = bounds.minY + min(StripStyle.margin.height, max(0, bounds.height) / 2)
+        return NSRect(x: x, y: y, width: width, height: height)
     }
 
     // Liquid Glass where the system has it, the older frosted material otherwise.

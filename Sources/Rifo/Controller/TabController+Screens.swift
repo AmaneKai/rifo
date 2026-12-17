@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 extension TabController {
     // ⌥⇧, and ⌥⇧.: the focused tab, split and all, moves to the next screen, wrapping around.
@@ -12,18 +13,20 @@ extension TabController {
         guard isTabbed(id) else { return moveFloating(id, to: target) }
         model.moveTab(of: id, to: target.id)
         focusedDisplay = target.id
+        raisedSplit = []
     }
 
     private func moveFloating(_ id: WindowID, to target: Display) {
         guard let entry = windows[id] else { return }
         if model.isFilled(id) {
-            model.fill(id, returningTo: centeredFloatingFrame(on: target))
+            model.moveReturnFrame(of: id, to: centeredFloatingFrame(on: target))
             placement.forget(id)
             entry.window.setFrame(target.tileArea)
         } else {
             entry.window.setFrame(
                 centeredFloatingFrame(on: target, size: entry.window.frame?.size))
         }
+        pendingFloatingDisplay[id] = (display: target.id, until: Date() + Config.focusSettleTime)
         focusedDisplay = target.id
     }
 }

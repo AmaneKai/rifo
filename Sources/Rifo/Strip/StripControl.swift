@@ -6,6 +6,7 @@ final class StripControl: NSSegmentedControl {
     var onSelect: ((WindowID) -> Void)?
     private var tabs: [Tab] = []
     private var selectedID: WindowID?
+    private var holdsFocus = false
 
     init() {
         super.init(frame: .zero)
@@ -32,6 +33,7 @@ final class StripControl: NSSegmentedControl {
     func show(_ content: ScreenTabs?) {
         tabs = content?.tabs ?? []
         selectedID = content?.selectedID
+        holdsFocus = content.map { $0.isFocused && $0.holdsFocus } ?? false
         if segmentCount != tabs.count { segmentCount = tabs.count }
         for (index, tab) in tabs.enumerated() {
             setLabel(tab.title, forSegment: index)
@@ -46,14 +48,21 @@ final class StripControl: NSSegmentedControl {
 
     // Lower-left corner of the tab holding the window, in this control's coordinates.
     func anchorPoint(for id: WindowID) -> NSPoint? {
-        guard let index = tabs.firstIndex(where: { $0.contains(id) }) else { return nil }
+        guard bounds.width > 0, bounds.height > 0,
+            let index = tabs.firstIndex(where: { $0.contains(id) })
+        else { return nil }
         let tabWidth = bounds.width / CGFloat(tabs.count)
-        return NSPoint(x: CGFloat(index) * tabWidth, y: isFlipped ? bounds.maxY : bounds.minY)
+        let visualIndex =
+            userInterfaceLayoutDirection == .rightToLeft ? tabs.count - 1 - index : index
+        return NSPoint(
+            x: bounds.minX + CGFloat(visualIndex) * tabWidth,
+            y: isFlipped ? bounds.maxY : bounds.minY)
     }
 
     @objc private func segmentClicked() {
         guard tabs.indices.contains(selectedSegment),
-            let target = tabs[selectedSegment].clickTarget(selectedID: selectedID)
+            let target = tabs[selectedSegment].clickTarget(
+                selectedID: selectedID, isFocused: holdsFocus)
         else { return }
         onSelect?(target)
     }

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 // i3's scratchpad: windows sent away with ⌥⇧- and called back over everything with ⌥-, such as
@@ -13,6 +14,7 @@ extension TabController {
         let display = displayOf(id)
         model.sendToScratchpad(id)
         placement.forget(id)
+        pendingFloatingDisplay[id] = nil
         if wasTabbed, let display {
             entry.window.setFrame(centeredFloatingFrame(on: display))
         }
@@ -30,12 +32,25 @@ extension TabController {
         guard let (next, entry) = nextLiveScratchpadEntry() else { return }
         pendingMinimize[next] = nil
         let display = displays.first { $0.id == focusedDisplay } ?? displays.first
-        let frame = display.map { centeredFloatingFrame(on: $0) }
+        let frame = display.map { scratchpadFrame(for: next, on: $0) }
+        if let display {
+            pendingFloatingDisplay[next] = (
+                display: display.id, until: Date() + Config.focusSettleTime
+            )
+            if model.isFilled(next) {
+                model.moveReturnFrame(of: next, to: centeredFloatingFrame(on: display))
+                placement.forget(next)
+            }
+        }
         // Placed before and after coming back: some apps restore their old frame as they do.
         if let frame { entry.window.setFrame(frame) }
         entry.window.setMinimized(false)
         if let frame { entry.window.setFrame(frame) }
         focusWindow(next)
+    }
+
+    private func scratchpadFrame(for id: WindowID, on display: Display) -> CGRect {
+        model.isFilled(id) ? display.tileArea : centeredFloatingFrame(on: display)
     }
 
     private func shownScratchpadWindow() -> WindowID? {

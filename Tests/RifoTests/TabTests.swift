@@ -39,6 +39,14 @@ struct TabTests {
         #expect(tab.clickTarget(selectedID: "b") == "a")
     }
 
+    @Test func clickTargetOnUnfocusedScreenFocusesShownMember() {
+        let tab = Tab(members: [window("a"), window("b")])
+        #expect(tab.clickTarget(selectedID: nil, isFocused: false) == "a")
+        #expect(tab.clickTarget(selectedID: "other", isFocused: false) == "a")
+        #expect(tab.clickTarget(selectedID: "a", isFocused: false) == "a")
+        #expect(tab.clickTarget(selectedID: "b", isFocused: false) == "b")
+    }
+
     @Test func siblingReturnsAdjacentMemberAndNilForZeroOrOutOfBounds() {
         let tab = Tab(members: [window("a"), window("b")])
         #expect(tab.sibling(of: "a", offset: 1) == "b")

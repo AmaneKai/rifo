@@ -59,6 +59,19 @@ struct KeyChordTests {
             #expect(KeyChord("cmd-\(name)") == KeyChord(keyCode: keyCode, modifiers: cmdKey))
         }
     }
+
+    @Test func descriptionFormatsModifiersAndKeyName() {
+        #expect(KeyChord("alt-shift-h")?.description == "alt-shift-h")
+        #expect(KeyChord("Option-Shift-H")?.description == "alt-shift-h")
+        #expect(KeyChord("cmd-ctrl-a")?.description == "cmd-ctrl-a")
+        #expect(KeyChord("return")?.description == "return")
+        #expect(KeyChord("escape")?.description == "escape")
+        #expect(KeyChord("space")?.description == "space")
+        #expect(KeyChord(keyCode: 999, modifiers: optionKey).description == "alt-key(999)")
+        for chord in Settings().keys.keys {
+            #expect(KeyChord(chord.description) == chord)
+        }
+    }
 }
 
 struct ConfigLineTests {
@@ -98,6 +111,13 @@ struct ConfigLineTests {
         #expect(ConfigLine.words(#"a "" '' b"#) == ["a", "", "", "b"])
         #expect(ConfigLine.words(#"'foo'"bar"baz"#) == ["foobarbaz"])
         #expect(ConfigLine.words(#"a""b"#) == ["ab"])
+    }
+
+    @Test func doubleQuotesOnlyUnescapeQuotesAndBackslashes() {
+        #expect(ConfigLine.words(#""a\"b\\c\nd\ e""#) == [#"a"b\c\nd\ e"#])
+        #expect(ConfigLine.words(#""\\""#) == [#"\"#])
+        #expect(ConfigLine.parse(##""\"##) == .failure(.unclosedQuote))
+        #expect(ConfigLine.words(#"'a\"b\\c\n'"#) == [#"a\"b\\c\n"#])
     }
 }
 
@@ -283,5 +303,46 @@ struct SettingsFileTests {
         #expect(result.problems == ["line 3: line ends with a trailing backslash"])
         #expect(result.settings.floatScale == 0.5)
         #expect(result.settings.resizeStep == 25)
+    }
+
+    @Test func bomAtStartOfFileIsStripped() {
+        #expect(SettingsFile.parse("\u{FEFF}") == SettingsFile.Result())
+        let result = SettingsFile.parse("\u{FEFF}float-scale 0.5\nresize-step 25")
+        #expect(result.problems.isEmpty)
+        #expect(result.settings.floatScale == 0.5)
+        #expect(result.settings.resizeStep == 25)
+    }
+
+    @Test func whitespaceOnlyProgramAndBundleIDsAreRejected() {
+        let result = SettingsFile.parse(
+            """
+            terminal "   "
+            terminal "\t"
+            terminal "  " --flag
+            float "   "
+            unfloat " \t "
+            """)
+        #expect(result.problems.count == 5)
+        #expect(result.settings == Settings())
+    }
+
+    @Test func loadReadsValidFileAndReportsDirectoryAsUnreadable() throws {
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent(
+            "rifo-settings-\(UUID().uuidString)", isDirectory: true)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: directory) }
+
+        let dirResult = SettingsFile(path: directory.path).load()
+        #expect(dirResult.settings == Settings())
+        #expect(dirResult.problems.count == 1)
+        #expect(dirResult.problems.first?.contains("cannot read") == true)
+
+        let config = directory.appendingPathComponent("config")
+        try "float-scale 0.5\nresize-step 25\n".write(to: config, atomically: true, encoding: .utf8)
+        let fileResult = SettingsFile(path: config.path).load()
+        #expect(fileResult.problems.isEmpty)
+        #expect(fileResult.settings.floatScale == 0.5)
+        #expect(fileResult.settings.resizeStep == 25)
     }
 }

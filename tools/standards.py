@@ -19,12 +19,25 @@ MAX_FUNCTION_LINES = 100
 MAX_NESTING = 3
 ROOTS = ("Sources", "Tests")
 
-# A declaration whose body follows: functions, initialisers, subscripts.
-DECLARATION = re.compile(r"\b(func\s+\w+|init[?!]?\s*\(|subscript\s*\()")
+# A declaration whose body follows: functions, initialisers, subscripts, deinitialisers.
+DECLARATION = re.compile(
+    r"(?<![`.])\b(?:"
+    r"func\s+[^\s(){}\[\],:;]+"
+    r"|init[?!]?\s*(?:<|\()"
+    r"|subscript\s*(?:<|\()"
+    r"|deinit(?=\s*(?:\{|$))"
+    r")"
+)
+MEMBER_START = re.compile(
+    r"^(?:@|(?:func|var|let|typealias|associatedtype|case|"
+    r"public|internal|private|fileprivate|static|class|mutating|nonmutating|override)\s"
+    r"|(?:init|subscript|deinit)\b)"
+)
 
 
 def code_lines(text: str) -> list[str]:
     """`text` split into lines, with strings and comments stripped and line count preserved."""
+    text = text.replace("\r\n", "\n")
     out: list[str] = []
     scan_code(text, 0, len(text), out, stop_at_paren=False)
     return "".join(out).split("\n")
@@ -146,27 +159,38 @@ def measure_body(
     depth = 0
     deepest = 0
     opened = False
+    paren_depth = 0
     source = raw_lines if raw_lines is not None else lines
     for number in range(start, len(lines)):
+        if not opened and number > start and paren_depth == 0:
+            if source[number].strip() == "" or MEMBER_START.match(lines[number].lstrip()):
+                return None, 0
         for character in lines[number]:
-            if character == "{":
+            if not opened:
+                if character == "(":
+                    paren_depth += 1
+                elif character == ")":
+                    if paren_depth == 0:
+                        return None, 0
+                    paren_depth -= 1
+                elif character == "{" and paren_depth == 0:
+                    depth = 1
+                    opened = True
+                elif character == "}" and paren_depth == 0:
+                    return None, 0
+            elif character == "{":
                 depth += 1
-                opened = True
                 deepest = max(deepest, depth - 1)
             elif character == "}":
                 depth -= 1
-                if not opened:
-                    return None, 0
                 if depth == 0:
                     return number, deepest
-        if not opened and number > start and source[number].strip() == "":
-            return None, 0
     return None, 0
 
 
 def file_violations(path: pathlib.Path) -> list[str]:
-    text = path.read_text(encoding="utf-8")
-    lines = text.split("\n")
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    lines = [line.removesuffix("\r") for line in text.split("\n")]
     found = [
         f"{path}:{number}: {len(line)} characters (max {MAX_LINE_LENGTH})"
         for number, line in enumerate(lines, start=1)

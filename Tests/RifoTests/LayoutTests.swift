@@ -168,6 +168,28 @@ struct PlacementTests {
         #expect(!moves(to: target, from: rounded))
     }
 
+    @Test mutating func hasPendingAttemptTracksMoveSettleRefusalAndForget() {
+        #expect(!placement.hasPendingAttempt)
+        #expect(moves(to: target, from: rounded))
+        #expect(placement.hasPendingAttempt)
+        #expect(!moves(to: target, from: rounded, later: 0.01))
+        #expect(placement.hasPendingAttempt)
+        #expect(!moves(to: target, from: target, later: 0.6))
+        #expect(!placement.hasPendingAttempt)
+
+        #expect(moves(to: target, from: rounded, later: 0.6))
+        #expect(placement.hasPendingAttempt)
+        #expect(moves(to: target, from: rounded, later: 0.6))
+        #expect(placement.hasPendingAttempt)
+        #expect(!moves(to: target, from: rounded, later: 0.6))
+        #expect(!placement.hasPendingAttempt)
+
+        #expect(moves(to: target, from: rounded.offsetBy(dx: 100, dy: 0)))
+        #expect(placement.hasPendingAttempt)
+        placement.forget("a")
+        #expect(!placement.hasPendingAttempt)
+    }
+
     @Test func toleranceAllowsTwoPointsPerEdge() {
         #expect(Placement.matches(target, target.offsetBy(dx: 2, dy: -2)))
         let wider = CGRect(x: target.minX, y: target.minY, width: target.width + 2, height: 832)

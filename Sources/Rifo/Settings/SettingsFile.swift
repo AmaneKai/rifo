@@ -40,7 +40,8 @@ struct SettingsFile {
 
     static func parse(_ text: String) -> Result {
         var result = Result()
-        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        let content = text.hasPrefix("\u{FEFF}") ? text.dropFirst() : text[...]
+        let lines = content.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
         for (index, line) in lines.enumerated() {
             do {
                 try read(String(line), into: &result.settings)
@@ -73,7 +74,9 @@ struct SettingsFile {
     ) throws {
         switch keyword {
         case .terminal:
-            guard let program = words.first, !program.isEmpty else {
+            guard let program = words.first,
+                !program.trimmingCharacters(in: .whitespaces).isEmpty
+            else {
                 throw Problem(message: "terminal needs a command")
             }
             settings.terminal = words
@@ -124,7 +127,7 @@ struct SettingsFile {
 
     private static func bundleID(_ words: [String], _ keyword: Keyword) throws -> String {
         let value = try single(words, keyword)
-        guard !value.isEmpty else {
+        guard !value.trimmingCharacters(in: .whitespaces).isEmpty else {
             throw Problem(message: "\(keyword.rawValue) needs a bundle id")
         }
         return value

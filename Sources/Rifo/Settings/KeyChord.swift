@@ -2,9 +2,13 @@ import Carbon.HIToolbox
 
 // A key with its modifiers, written in the config file as "alt-shift-h". Keys are named by
 // their position on a US keyboard, which is how macOS identifies them.
-struct KeyChord: Hashable {
+struct KeyChord: Hashable, CustomStringConvertible {
     let keyCode: Int
     let modifiers: Int
+
+    private static let canonicalModifiers: [(flag: Int, name: String)] = [
+        (optionKey, "alt"), (shiftKey, "shift"), (cmdKey, "cmd"), (controlKey, "ctrl"),
+    ]
 
     private static let modifierNames: [String: Int] = [
         "alt": optionKey, "option": optionKey, "shift": shiftKey,
@@ -29,7 +33,19 @@ struct KeyChord: Hashable {
         "left": kVK_LeftArrow, "right": kVK_RightArrow, "up": kVK_UpArrow, "down": kVK_DownArrow,
     ]
 
+    private static let keyNames: [Int: String] = Dictionary(
+        keyCodes.map { ($0.value, $0.key) },
+        uniquingKeysWith: { first, second in max(first, second) })
+
     var hasModifier: Bool { modifiers != 0 }
+
+    var description: String {
+        var parts = Self.canonicalModifiers.compactMap {
+            modifiers & $0.flag != 0 ? $0.name : nil
+        }
+        parts.append(Self.keyNames[keyCode] ?? "key(\(keyCode))")
+        return parts.joined(separator: "-")
+    }
 
     init(keyCode: Int, modifiers: Int) {
         self.keyCode = keyCode

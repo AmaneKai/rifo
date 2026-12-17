@@ -83,6 +83,33 @@ struct TabModelTests {
         #expect(model.unfill("f") == original)
     }
 
+    @Test func floatingClearsRecordedScreen() {
+        var model = model(tabs: ["a", "b"])
+        model.place("a", on: 1)
+        model.place("b", on: 1)
+        model.float("a")
+        #expect(model.screen(of: "a") == nil)
+        #expect(model.screen(of: "b") == 1)
+    }
+
+    @Test func movingReturnFrameUpdatesFilledFloatingWindowsOnly() {
+        var model = model(tabs: ["t"])
+        let original = CGRect(x: 100, y: 100, width: 600, height: 400)
+        let moved = CGRect(x: 1600, y: 120, width: 600, height: 400)
+        model.adopt("f", floats: true)
+        model.moveReturnFrame(of: "f", to: moved)
+        model.fill("f", returningTo: original)
+        #expect(model.unfill("f") == original)
+
+        model.fill("f", returningTo: original)
+        model.moveReturnFrame(of: "f", to: moved)
+        #expect(model.unfill("f") == moved)
+
+        model.fill("t", returningTo: nil)
+        model.moveReturnFrame(of: "t", to: moved)
+        #expect(model.unfill("t") == nil)
+    }
+
     @Test func theScratchpadFloatsAndCyclesItsWindows() {
         var model = model(tabs: ["a", "b"])
         #expect(model.takeNextScratchpadWindow() == nil)

@@ -12,7 +12,7 @@ enum AppIcons {
 
     // Pre-sized per (bundleID, size) so callers never mutate a shared image or copy repeatedly.
     static func icon(for bundleID: String, size: CGFloat) -> NSImage? {
-        guard !bundleID.isEmpty else { return nil }
+        guard !bundleID.isEmpty, size > 0, size.isFinite else { return nil }
         let key = SizeKey(bundleID: bundleID, size: size)
         if let cached = sizedCache[key] { return cached }
         guard let copy = icon(for: bundleID)?.copy() as? NSImage else { return nil }

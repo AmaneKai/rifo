@@ -43,7 +43,8 @@ extension TabController {
             guard let frame = model.unfill(id) ?? fallbackUnfillFrame(for: id) else { return }
             return entry.window.setFrame(frame)
         }
-        model.fill(id, returningTo: entry.window.frame)
+        let returnFrame = entry.window.frame ?? onScreen.first(where: { $0.id == id })?.frame
+        model.fill(id, returningTo: returnFrame)
         entry.window.raise()
     }
 

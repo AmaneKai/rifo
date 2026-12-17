@@ -23,6 +23,9 @@ final class HotKeyCenter {
     private var mainEntries: [(id: UInt32, ref: EventHotKeyRef)] = []
     private var modeEntries: [(id: UInt32, ref: EventHotKeyRef)] = []
 
+    var hasEventHandler: Bool { eventHandler != nil }
+    var registeredCount: Int { commandsByID.count }
+
     init(onPress: @escaping (Command) -> Void) {
         self.onPress = onPress
     }
@@ -61,6 +64,10 @@ final class HotKeyCenter {
     func bind(keys: [KeyChord: Command], resizeKeys: [KeyChord: Command]) {
         setResizeMode(false)
         unregister(&mainEntries)
+        guard eventHandler != nil else {
+            resizeBindings = []
+            return
+        }
         let main = keys.map { Binding(chord: $0.key, command: $0.value) }
         resizeBindings = resizeKeys.map { Binding(chord: $0.key, command: $0.value) }
         mainEntries = main.compactMap(register)
@@ -69,7 +76,7 @@ final class HotKeyCenter {
     // Resize mode's keys, held only while it is on.
     func setResizeMode(_ on: Bool) {
         unregister(&modeEntries)
-        guard on else { return }
+        guard on, eventHandler != nil else { return }
         modeEntries = resizeBindings.compactMap(register)
     }
 
