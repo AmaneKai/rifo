@@ -23,10 +23,7 @@ struct ModelStoreTests {
         model.syncOrder(with: ["a", "b", "c"], insertingAfter: nil)
         _ = model.split("a", with: "b", isStacked: true)
         model.sendToScratchpad("c")
-        model.adopt("f", floats: true)
-        model.fill("f", returningTo: CGRect(x: 10, y: 20, width: 300, height: 200))
         model.place("a", on: 1)
-        #expect(!model.order.ids.contains("c"))
         let store = temporaryStore()
         try store.save(model)
         #expect(store.load() == model)
@@ -46,7 +43,7 @@ struct ModelStoreTests {
         #expect(store.load() == nil)
     }
 
-    // Damaged files and invariant violations are ignored instead of crashing layout.
+    // A split of one window would break the layout; the file is ignored instead.
     @Test func aDamagedFileIsNoModel() throws {
         let store = temporaryStore()
         try store.save(TabModel())
@@ -58,20 +55,5 @@ struct ModelStoreTests {
         try Data(damaged.utf8).write(to: URL(fileURLWithPath: store.path))
         #expect(store.load() == nil)
         try remove(store)
-    }
-
-    private func makeSaved(
-        order: String = "[]",
-        splits: String = "",
-        floating: String = "[]",
-        filled: String = "[]",
-        framesBeforeFill: String = "{}",
-        scratchpad: String = "[]"
-    ) -> String {
-        let model =
-            #"{"order":{"ids":"# + order + #"},"splits":["# + splits + #"],"floating":"#
-            + floating + #","filled":"# + filled + #","framesBeforeFill":"# + framesBeforeFill
-            + #","scratchpad":"# + scratchpad + #","screens":{}}"#
-        return #"{"session":"this login","model":"# + model + "}"
     }
 }

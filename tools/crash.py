@@ -22,24 +22,15 @@ SOURCE = re.compile(r"\([^()]*\.swift:\d+\)")
 
 
 def show(log: pathlib.Path, symbols: pathlib.Path) -> int:
-    lines = read_last_trace(log)
+    lines = last_trace(log.read_text(errors="replace").splitlines()) if log.is_file() else []
     if not lines:
         print(f"no crash in {log}")
         return 0
     addresses = symbol_addresses(symbols)
-    annotated = annotate_all(lines, symbols, addresses)
+    annotated = [annotate(line, symbols, addresses) for line in lines]
     text = "\n".join(annotated) + "\n"
     print(shell.output("xcrun", "swift-demangle", stdin=text) or text, end="")
     return 0
-
-
-def read_last_trace(log: pathlib.Path) -> list[str]:
-    for candidate in (log, log.with_name(f"{log.name}.1")):
-        if candidate.is_file():
-            lines = last_trace(candidate.read_text(errors="replace").splitlines())
-            if lines:
-                return lines
-    return []
 
 
 def last_trace(lines: list[str]) -> list[str]:
@@ -51,79 +42,20 @@ def last_trace(lines: list[str]) -> list[str]:
     return lines[max(start - CONTEXT_LINES, 0):end + 1]
 
 
-def resolve_symbols(symbols: pathlib.Path) -> pathlib.Path:
-    """Finds the DWARF binary inside a `.dSYM` bundle directory, or returns `symbols` as-is."""
-    if not symbols.is_dir():
-        return symbols
-    dwarf = symbols / "Contents" / "Resources" / "DWARF"
-    named = dwarf / symbols.stem
-    if named.is_file():
-        return named
-    if dwarf.is_dir():
-        for entry in sorted(dwarf.iterdir()):
-            if entry.is_file():
-                return entry
-    return symbols
-
-
 def symbol_addresses(symbols: pathlib.Path) -> dict[str, int]:
-    """Each text symbol's address in the file. `nm` prefixes names with an underscore."""
-    binary = resolve_symbols(symbols)
-    if not binary.is_file():
+    """Each symbol's address in the file. `nm` prefixes names with an underscore."""
+    if not symbols.is_file():
         return {}
-    result: dict[str, int] = {}
-    for line in shell.output("nm", binary).splitlines():
-        row = line.split()
-        if len(row) != 3 or row[1] not in ("t", "T"):
-            continue
-        try:
-            address = int(row[0], 16)
-        except ValueError:
-            continue
-        result[row[2].removeprefix("_")] = address
-    return result
+    rows = (line.split() for line in shell.output("nm", symbols).splitlines())
+    return {row[2][1:]: int(row[0], 16) for row in rows if len(row) == 3}
 
 
-def frame_address(line: str, addresses: dict[str, int]) -> str | None:
+def annotate(line: str, symbols: pathlib.Path, addresses: dict[str, int]) -> str:
     frame = FRAME.match(line)
     if not frame or frame[1] not in addresses:
-        return None
-    offset = int(frame[2])
+        return line
     # One back from the return address, so it names the calling line, not the one after.
-    adjusted = offset - 1 if offset > 0 else 0
-    return hex(addresses[frame[1]] + adjusted)
-
-
-def lookup_sources(symbols: pathlib.Path, targets: list[str]) -> dict[str, str]:
-    unique = list(dict.fromkeys(targets))
-    if not unique:
-        return {}
-    rows = shell.output("atos", "-o", symbols, "-l", hex(LOAD_ADDRESS), *unique).splitlines()
-    if len(rows) == len(unique):
-        return {
-            address: match[0]
-            for address, row in zip(unique, rows)
-            if (match := SOURCE.search(row))
-        }
-    if len(unique) == 1:
-        for row in rows:
-            if match := SOURCE.search(row):
-                return {unique[0]: match[0]}
-        return {}
-    result: dict[str, str] = {}
-    for address in unique:
-        for row in shell.output("atos", "-o", symbols, "-l", hex(LOAD_ADDRESS), address).splitlines():
-            if match := SOURCE.search(row):
-                result[address] = match[0]
-                break
-    return result
-
-
-def annotate_all(lines: list[str], symbols: pathlib.Path, addresses: dict[str, int]) -> list[str]:
-    frame_addresses = [frame_address(line, addresses) for line in lines]
-    targets = [address for address in frame_addresses if address is not None]
-    sources = lookup_sources(symbols, targets)
-    return [
-        f"{line} {sources[address]}" if address is not None and address in sources else line
-        for line, address in zip(lines, frame_addresses)
-    ]
+    address = hex(addresses[frame[1]] + int(frame[2]) - 1)
+    source = SOURCE.search(
+        shell.output("atos", "-o", symbols, "-l", hex(LOAD_ADDRESS), address))
+    return f"{line} {source[0]}" if source else line

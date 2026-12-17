@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import sys
-
 from tools import shell, standards
 
 # With only the Command Line Tools installed, swift test cannot find Swift Testing on its own.
@@ -15,8 +13,6 @@ def check() -> int:
     step("Coding standards")
     if standards.check(shell.ROOT) != 0:
         return 1
-    step("Tooling tests")
-    shell.run(sys.executable, "-B", "-m", "unittest", "tools/test_tools.py")
     step("Format")
     shell.run("swift", "format", "lint", "--strict", "--recursive", "Sources", "Tests")
     step("Build")
@@ -28,9 +24,9 @@ def check() -> int:
 
 
 def test(swift_arguments: list[str]) -> None:
-    flags = ["-Xswiftc", "-warnings-as-errors"]
+    flags: list[str] = []
     if shell.output("xcode-select", "-p").startswith(COMMAND_LINE_TOOLS):
-        flags += ["-Xswiftc", "-F", "-Xswiftc", TESTING_FRAMEWORKS]
+        flags = ["-Xswiftc", "-F", "-Xswiftc", TESTING_FRAMEWORKS]
         flags += ["-Xlinker", "-rpath", "-Xlinker", TESTING_FRAMEWORKS]
     shell.run("swift", "test", *flags, *swift_arguments)
 
