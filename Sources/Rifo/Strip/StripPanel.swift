@@ -13,9 +13,8 @@ final class StripPanel: NSPanel {
         super.init(
             contentRect: Self.frame(on: screen), styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false)
-        // Part of the desktop rather than floating above it: macOS keeps it off the spaces of
-        // native full-screen apps, and any window that covers the band, such as a full-screen
-        // video, simply covers the strip too.
+        // Part of the desktop rather than floating above it: any window that covers the band
+        // simply covers the strip too. Native full-screen spaces are handled by TabStrip.
         level = .normal
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         hidesOnDeactivate = false

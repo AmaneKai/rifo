@@ -233,7 +233,16 @@ final class TabController: NSObject {
             tabWindows, splits: model.splits, focusedID: focused,
             focusedScreen: focusedDisplay.flatMap { numbers[$0] },
             frontToBack: onScreen.map(\.id))
-        strip.show(screens, mode: resizeMode ? Config.resizeModeLabel : nil)
+        strip.show(
+            screens, mode: resizeMode ? Config.resizeModeLabel : nil,
+            fullScreen: fullScreenNumbers())
+    }
+
+    // Screens showing a native full-screen window, which get no bar. The panel's collection
+    // behaviour alone does not keep it off those spaces.
+    private func fullScreenNumbers() -> Set<Int> {
+        let covered = onScreen.filter { windows[$0.id]?.window.isFullScreen == true }
+        return Set(covered.compactMap { Display.containing($0.frame, in: displays)?.number })
     }
 
     private func prunePendingFloatingDisplays(at now: Date) {

@@ -21,6 +21,7 @@ final class TabStrip {
     private var screenSignatures: [ScreenSignature] = []
     private var latest: [ScreenTabs] = []
     private var latestMode: String?
+    private var latestFullScreen: Set<Int> = []
     private var screenObserver: NSObjectProtocol?
 
     init() {
@@ -31,13 +32,17 @@ final class TabStrip {
         rebuild()
     }
 
-    func show(_ screens: [ScreenTabs], mode: String?) {
+    func show(_ screens: [ScreenTabs], mode: String?, fullScreen: Set<Int>) {
         let currentSignatures = NSScreen.screens.map(ScreenSignature.init)
         let screensChanged = currentSignatures != screenSignatures
         // Most refreshes change nothing on screen, and a redraw costs a few ms of main thread.
-        guard screensChanged || screens != latest || mode != latestMode else { return }
+        guard
+            screensChanged || screens != latest || mode != latestMode
+                || fullScreen != latestFullScreen
+        else { return }
         latest = screens
         latestMode = mode
+        latestFullScreen = fullScreen
         if screensChanged { rebuild() } else { apply() }
     }
 
@@ -68,7 +73,11 @@ final class TabStrip {
 
     private func apply() {
         for (screenNumber, panel) in panels {
-            panel.show(latest.first { $0.screenNumber == screenNumber }, mode: latestMode)
+            if latestFullScreen.contains(screenNumber) {
+                panel.show(nil, mode: nil)
+            } else {
+                panel.show(latest.first { $0.screenNumber == screenNumber }, mode: latestMode)
+            }
         }
     }
 }

@@ -103,7 +103,7 @@ else, such as being dragged away, it is put back. Every key press and display ch
 these refusals and asks again.
 
 **Native full screen.** A window in macOS's own full screen has a space of its own; rifo never
-lays it out, and the tab bars stay off that space.
+lays it out, and hides the tab bar on the screen showing it.
 
 ## Tabs
 
@@ -151,8 +151,8 @@ Each `StripPanel` is:
 
 - **A borderless, non-activating panel:** clicking a tab never takes focus from the window
   being switched to, and it is not a standard window, so rifo never makes a tab of it.
-- **At normal window level, on the desktop's space only:** macOS keeps it off the spaces of
-  full-screen apps, and a window covering the band, such as a filled window, covers it.
+- **At normal window level:** a window covering the band, such as a filled window, covers it.
+  On a native full-screen space rifo hides the bar itself.
 - **Placed exactly:** `constrainFrameRect` is overridden, or AppKit would push it away from
   the menu bar.
 - **A Liquid Glass capsule** (`NSGlassEffectView`, or `NSVisualEffectView` before macOS 26)
