@@ -29,7 +29,8 @@ struct KeyChord: Hashable {
         "left": kVK_LeftArrow, "right": kVK_RightArrow, "up": kVK_UpArrow, "down": kVK_DownArrow,
     ]
 
-    var hasModifier: Bool { modifiers != 0 }
+    // Shift does not count: a shifted letter is still typed text.
+    var hasCommandModifier: Bool { modifiers & (optionKey | cmdKey | controlKey) != 0 }
 
     init(keyCode: Int, modifiers: Int) {
         self.keyCode = keyCode

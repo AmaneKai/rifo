@@ -7,7 +7,8 @@ import AppKit
 final class TabController: NSObject {
     let strip = TabStrip()
     let watcher = WindowWatcher()
-    var store = ModelStore(path: Config.statePath, session: LoginSession.id)
+    // Without a name for this login, a fresh one: nothing saved matches it.
+    var store = ModelStore(path: Config.statePath, session: LoginSession.id ?? UUID().uuidString)
     var windows = WindowRegistry()
     var model = TabModel()
     var focus = FocusHistory()
@@ -17,10 +18,14 @@ final class TabController: NSObject {
     // So a save that keeps failing is logged once, not on every refresh.
     var saveFailed = false
     var pendingMinimize: [WindowID: Date] = [:]
+    var pendingUnminimize: [WindowID: Date] = [:]
     // Floating windows moved across screens keep their target display briefly until WindowServer
     // catches up.
     var pendingFloatingDisplay: [WindowID: (display: CGDirectDisplayID, until: Date)] = [:]
     var pickerPending = false
+    // Read once in each refresh, as every read is a call into another app.
+    var fullScreenIDs: Set<WindowID> = []
+    var isMouseDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
     // What macOS says has focus; tests stand in for it.
     var focusedElement: () -> AXUIElement? = AX.focusedWindow
     var displays: [Display] = []
@@ -55,7 +60,6 @@ final class TabController: NSObject {
         started = true
         restoreLogLevel()
         loadSettings()
-        observeCommands()
         observeScreens()
         strip.onSelect = { [weak self] id in self?.select(id) }
         watcher.onEvent = { [weak self] event in self?.handle(event) }
@@ -72,6 +76,8 @@ final class TabController: NSObject {
         // Before anything else, so that neither refreshes nor moves a window.
         if command == .debugLog { return toggleDebugLog() }
         if command == .dump { return dumpState() }
+        // An open split menu owns the keyboard until it closes.
+        guard !pickerPending else { return }
         Log.debug("command \(command.rawValue)")
         // A key is a fresh request: windows that refused their frame are asked again, in case
         // what stopped them, such as another window manager, has gone.
@@ -100,6 +106,9 @@ final class TabController: NSObject {
         pendingMinimize = pendingMinimize.filter { id, until in
             isPresent(id) && now < until
         }
+        pendingUnminimize = pendingUnminimize.filter { id, until in
+            !isPresent(id) && now < until
+        }
         prunePendingFloatingDisplays(at: now)
         let anchor = focus.last
         let previousFocus = focus.current
@@ -109,17 +118,23 @@ final class TabController: NSObject {
             Log.debug("focus \(focus.current ?? "none") (macOS reports \(report ?? "none"))")
         }
         onScreen.filter { isTabbed($0.id) }.forEach { windows.refreshTitle(of: $0.id) }
+        fullScreenIDs = Set(
+            onScreen.map(\.id).filter { windows[$0]?.window.isFullScreen == true })
+        // Resize mode's plain letters are not held over a full-screen app, where no bar says so.
+        if let focused, fullScreenIDs.contains(focused) { setResizeMode(false) }
         assignScreens()
-        if restore.endIfDue(at: now) { model.keepOnly(Set(windows.ids)) }
-        let splittable = model.windowIDs.filter { isTabbed($0) || isAwaited($0, at: now) }
+        let gone = restore.giveUp(at: now, existing: WindowServer.allIDs)
+        for id in gone where !windows.contains(id) { model.forget(id) }
+        let splittable = model.windowIDs.filter { isTabbed($0) || isAwaited($0) }
         model.undoSplits(keeping: splittable)
-        let awaitedOrder = model.order.ids.filter { isAwaited($0, at: now) }
+        let awaitedOrder = model.order.ids.filter(isAwaited)
         model.syncOrder(with: tabbedIDs() + awaitedOrder, insertingAfter: anchor)
         if let focused, let display = displayOf(focused) {
             focusedDisplay = display.id
         } else if !displays.contains(where: { $0.id == focusedDisplay }) {
             focusedDisplay = displays.first?.id
         }
+        if let focused { model.unfillSiblings(of: focused) }
         applyLayout()
         raiseFocusedSplit()
         render()
@@ -129,6 +144,14 @@ final class TabController: NSObject {
     func select(_ id: WindowID) {
         focusWindow(id)
         refresh()
+    }
+
+    // The focused window, unless it has a full-screen space to itself, where nothing that
+    // moves or hides windows applies.
+    func movableFocus() -> (id: WindowID, entry: WindowRegistry.Entry)? {
+        guard let id = focused, let entry = windows[id], !entry.window.isFullScreen
+        else { return nil }
+        return (id, entry)
     }
 
     func focusWindow(_ id: WindowID) {
@@ -158,8 +181,8 @@ final class TabController: NSObject {
         windows.contains(id) && !model.isFloating(id)
     }
 
-    func isAwaited(_ id: WindowID, at now: Date) -> Bool {
-        restore.awaits(id, at: now, isFound: windows.contains(id))
+    func isAwaited(_ id: WindowID) -> Bool {
+        restore.awaits(id, isFound: windows.contains(id))
     }
 
     private func perform(_ command: Command) {
@@ -167,8 +190,8 @@ final class TabController: NSObject {
         case .tab1, .tab2, .tab3, .tab4, .tab5, .tab6, .tab7, .tab8, .tab9:
             if let index = command.tabIndex { focusTab(at: index) }
         case .resizeWider, .resizeNarrower, .resizeTaller, .resizeShorter:
-            restartResizeTimeout()
-            resizeFocused(command)
+            // Only a key that did something keeps the mode on, so typing cannot.
+            if resizeFocused(command) { restartResizeTimeout() }
         case .splitSideBySide, .splitStacked:
             toggleSplit(command)
         case .resize: setResizeMode(!resizeMode)
@@ -203,6 +226,7 @@ final class TabController: NSObject {
             focus.forget(id)
             placement.forget(id)
             pendingMinimize[id] = nil
+            pendingUnminimize[id] = nil
             pendingFloatingDisplay[id] = nil
         case .changed:
             break
@@ -213,7 +237,7 @@ final class TabController: NSObject {
     private func adopt(_ window: AXWindow, of app: NSRunningApplication) {
         windows.add(window, of: app)
         // A remembered window keeps what it was, floating or not.
-        guard !restore.remembers(window.id) else { return }
+        guard !restore.remembers(window.id) else { return restore.found(window.id) }
         let bundleID = app.bundleIdentifier ?? ""
         Log.debug("window \(window.id) resizable=\(window.isResizable)")
         let floatsByApp = !bundleID.isEmpty && settings.floatingApps.contains(bundleID)
@@ -241,7 +265,7 @@ final class TabController: NSObject {
     // Screens showing a native full-screen window, which get no bar. The panel's collection
     // behaviour alone does not keep it off those spaces.
     private func fullScreenNumbers() -> Set<Int> {
-        let covered = onScreen.filter { windows[$0.id]?.window.isFullScreen == true }
+        let covered = onScreen.filter { fullScreenIDs.contains($0.id) }
         return Set(covered.compactMap { Display.containing($0.frame, in: displays)?.number })
     }
 
@@ -272,16 +296,6 @@ final class TabController: NSObject {
         ids.sorted { (Int($0) ?? 0) < (Int($1) ?? 0) }
     }
 
-    private func observeCommands() {
-        let center = DistributedNotificationCenter.default()
-        for command in Command.allCases {
-            let observer = center.addObserver(
-                forName: command.notificationName, object: nil, queue: .main
-            ) { [weak self] _ in self?.handle(command) }
-            observers.append(observer)
-        }
-    }
-
     // A display change asks every window for its new frame afresh.
     private func observeScreens() {
         let observer = NotificationCenter.default.addObserver(
@@ -292,5 +306,9 @@ final class TabController: NSObject {
             self?.scheduleRefresh()
         }
         observers.append(observer)
+        observers.append(
+            NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+            ) { [weak self] _ in self?.setResizeMode(false) })
     }
 }

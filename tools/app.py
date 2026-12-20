@@ -70,7 +70,11 @@ def install() -> None:
 def sign(app: pathlib.Path) -> None:
     identities = shell.output("security", "find-identity", "-v", "-p", "codesigning")
     identity = SIGNING_IDENTITY if f'"{SIGNING_IDENTITY}"' in identities else "-"
-    shell.run("codesign", "--force", "--sign", identity, "--identifier", LABEL, app)
+    # The hardened runtime refuses DYLD_INSERT_LIBRARIES, by which any program could otherwise
+    # run its own code inside rifo and use its Accessibility permission.
+    shell.run(
+        "codesign", "--force", "--options", "runtime", "--sign", identity,
+        "--identifier", LABEL, app)
     shell.run("codesign", "--verify", "--strict", app)
     print("signed ad hoc" if identity == "-" else f"signed with {identity}")
 

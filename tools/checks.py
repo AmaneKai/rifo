@@ -18,7 +18,7 @@ def check() -> int:
     step("Build")
     shell.run("swift", "build", "-Xswiftc", "-warnings-as-errors")
     step("Test")
-    test([])
+    test(["-Xswiftc", "-warnings-as-errors"])
     print("\nAll checks passed.")
     return 0
 

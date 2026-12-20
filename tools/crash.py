@@ -22,6 +22,10 @@ SOURCE = re.compile(r"\([^()]*\.swift:\d+\)")
 
 
 def show(log: pathlib.Path, symbols: pathlib.Path) -> int:
+    # Full paths, as tools run from the repository root rather than where this was typed.
+    log, symbols = log.resolve(), symbols.resolve()
+    if symbols.is_dir():
+        symbols = symbols / "Contents" / "Resources" / "DWARF" / "rifo"
     lines = last_trace(log.read_text(errors="replace").splitlines()) if log.is_file() else []
     if not lines:
         print(f"no crash in {log}")

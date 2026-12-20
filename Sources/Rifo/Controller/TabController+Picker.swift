@@ -66,6 +66,10 @@ extension TabController {
 
     @objc private func pickedSplit(_ sender: NSMenuItem) {
         guard let choice = sender.representedObject as? SplitChoice else { return }
-        split(choice)
+        // After the menu has closed and the events it held back have arrived.
+        DispatchQueue.main.async { [weak self] in
+            self?.refresh()
+            self?.split(choice)
+        }
     }
 }

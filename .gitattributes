@@ -1,0 +1,2 @@
+# Typst is documentation, not code, in the language bar.
+*.typ linguist-detectable=false

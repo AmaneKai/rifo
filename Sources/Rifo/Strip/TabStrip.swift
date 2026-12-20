@@ -28,8 +28,19 @@ final class TabStrip {
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil,
             queue: .main
-        ) { [weak self] _ in self?.rebuild() }
+        ) { [weak self] _ in
+            // Also posted when nothing about the screens changed, such as on waking; new bars
+            // would then come forward over whatever covers them.
+            guard let self, NSScreen.screens.map(ScreenSignature.init) != self.screenSignatures
+            else { return }
+            self.rebuild()
+        }
         rebuild()
+    }
+
+    deinit {
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        panels.values.forEach { $0.orderOut(nil) }
     }
 
     func show(_ screens: [ScreenTabs], mode: String?, fullScreen: Set<Int>) {

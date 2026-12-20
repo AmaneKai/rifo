@@ -48,7 +48,14 @@ final class WindowWatcher {
     func rescan() {
         NSWorkspace.shared.runningApplications.forEach { watch($0, attempt: 0) }
         apps.values.forEach { $0.scan() }
+        prune()
         onEvent?(.changed)
+    }
+
+    // Some apps close windows without saying so; those would be followed for ever.
+    private func prune() {
+        guard let existing = WindowServer.allIDs() else { return }
+        for watch in apps.values { watch.drop(watch.windowIDs.filter { !existing.contains($0) }) }
     }
 
     fileprivate func report(_ event: Event) {
@@ -72,6 +79,7 @@ final class WindowWatcher {
     private func handleActivated(_ app: NSRunningApplication) {
         if let existing = apps[app.processIdentifier] {
             existing.scan()
+            prune()
         } else {
             watch(app, attempt: 0)
         }
@@ -102,8 +110,10 @@ final class WindowWatcher {
     private func unwatch(_ pid: pid_t) {
         pendingRetries.removeValue(forKey: pid)?.cancel()
         guard let watch = apps.removeValue(forKey: pid) else { return }
-        for id in watch.windowIDs { onEvent?(.gone(id)) }
+        // Stopped first, so nothing more arrives from it while its windows are reported gone.
+        let ids = watch.windowIDs
         watch.stop()
+        for id in ids { onEvent?(.gone(id)) }
     }
 }
 
@@ -165,7 +175,21 @@ private final class AppWatch {
         guard let observer else { return }
         CFRunLoopRemoveSource(
             CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
+        CFRunLoopSourceInvalidate(AXObserverGetRunLoopSource(observer))
         self.observer = nil
+        windows = [:]
+    }
+
+    func drop(_ ids: [WindowID]) {
+        for id in ids {
+            guard let window = windows.removeValue(forKey: id) else { continue }
+            if let observer {
+                for name in Self.windowNotifications {
+                    AXObserverRemoveNotification(observer, window.element, name as CFString)
+                }
+            }
+            watcher?.report(.gone(id))
+        }
     }
 
     func scan() {
@@ -230,10 +254,9 @@ private final class AppWatch {
             if !add(subject) { scheduleDelayedScan() }
             watcher?.report(.changed)
         case kAXUIElementDestroyedNotification:
-            guard let id = windows.first(where: { CFEqual($0.value.element, subject) })?.key
-            else { return }
-            windows[id] = nil
-            watcher?.report(.gone(id))
+            let match = windows.first { CFEqual($0.value.element, subject) }?.key
+            guard let id = match ?? AX.windowID(subject) else { return }
+            drop([id])
         default:
             watcher?.report(.changed)
         }

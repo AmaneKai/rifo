@@ -1,6 +1,6 @@
 // The order of the tabs, across all screens: each bar shows its own screen's share of it.
 // Never holds an id twice.
-struct TabOrder: Equatable, Codable {
+struct TabOrder: Equatable {
     private(set) var ids: [WindowID]
 
     init(ids: [WindowID] = []) {
@@ -48,7 +48,35 @@ struct TabOrder: Equatable, Codable {
         ids.insert(id, at: anchorIndex + 1)
     }
 
+    mutating func swap(_ first: WindowID, _ second: WindowID) {
+        guard let from = ids.firstIndex(of: first), let to = ids.firstIndex(of: second)
+        else { return }
+        ids.swapAt(from, to)
+    }
+
     mutating func removeAll(where shouldRemove: (WindowID) -> Bool) {
         ids.removeAll(where: shouldRemove)
+    }
+}
+
+// A saved order that lists a window twice is damaged, and refused.
+extension TabOrder: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case ids
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let ids = try container.decode([WindowID].self, forKey: .ids)
+        guard Set(ids).count == ids.count else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .ids, in: container, debugDescription: "a window twice")
+        }
+        self.ids = ids
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(ids, forKey: .ids)
     }
 }

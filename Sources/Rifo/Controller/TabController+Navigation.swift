@@ -28,7 +28,8 @@ extension TabController {
             return focusWindow(sibling)
         }
         if !tabs.indices.contains(current + offset), crossScreen(by: offset) { return }
-        guard tabs.count > 1, let target = tabs.element(wrapping: current + offset),
+        guard tabs.count > 1 || tabs[current].isSplit,
+            let target = tabs.element(wrapping: current + offset),
             let entryID = target.entryID(movingBy: offset)
         else { return }
         focusWindow(entryID)

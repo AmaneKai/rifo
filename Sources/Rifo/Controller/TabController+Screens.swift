@@ -5,7 +5,7 @@ extension TabController {
     // ⌥⇧, and ⌥⇧.: the focused tab, split and all, moves to the next screen, wrapping around.
     // A floating window moves too, centred on that screen's tab area.
     func moveFocusedToScreen(by offset: Int) {
-        guard let id = focused, let current = displayOf(id) else { return }
+        guard let id = movableFocus()?.id, let current = displayOf(id) else { return }
         let ordered = Display.ordered(displays)
         guard ordered.count > 1, let index = ordered.firstIndex(of: current),
             let target = ordered.element(wrapping: index + offset)
@@ -26,7 +26,7 @@ extension TabController {
             entry.window.setFrame(
                 centeredFloatingFrame(on: target, size: entry.window.frame?.size))
         }
-        pendingFloatingDisplay[id] = (display: target.id, until: Date() + Config.focusSettleTime)
+        pendingFloatingDisplay[id] = (display: target.id, until: Date() + Config.displayHintTime)
         focusedDisplay = target.id
     }
 }

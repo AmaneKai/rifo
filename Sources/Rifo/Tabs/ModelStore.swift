@@ -15,7 +15,9 @@ struct ModelStore {
     // Nil when there is no file, it cannot be read as a model, such as one damaged or from an
     // older rifo, or it is from another session: starting fresh is always safe.
     func load() -> TabModel? {
-        guard let data = FileManager.default.contents(atPath: path),
+        let size = try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int
+        guard let size, size <= Config.maxStateSize,
+            let data = FileManager.default.contents(atPath: path),
             let saved = try? JSONDecoder().decode(Saved.self, from: data),
             saved.session == session
         else { return nil }
@@ -29,5 +31,6 @@ struct ModelStore {
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let saved = Saved(session: session, model: model)
         try JSONEncoder().encode(saved).write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
     }
 }

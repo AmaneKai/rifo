@@ -19,7 +19,7 @@ struct Settings: Equatable {
     // Held only while resize mode is on, since they take plain letters from every app.
     var resizeKeys = Settings.chords(defaultResizeKeys)
 
-    // i3's keys, as rifo's users know them. docs/keymap.md also describes an ergonomic set.
+    // i3's keys, as rifo's users know them. docs/rifo.pdf also describes an ergonomic set.
     private static let defaultKeys: [String: Command] = [
         "alt-h": .prev, "alt-l": .next, "alt-shift-h": .movePrev, "alt-shift-l": .moveNext,
         "alt-tab": .recent,

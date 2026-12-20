@@ -57,9 +57,14 @@ private var crashHeader: UnsafeMutablePointer<CChar>?
 private var crashFooter: UnsafeMutablePointer<CChar>?
 private var crashFrames: UnsafeMutablePointer<UnsafeMutableRawPointer?>?
 
+private let crashTimeLimit: UInt32 = 5
+
 // Writes the trace, puts the signal back to its default and raises it again: the process then
 // dies as it would have, with the same signal, and macOS records the crash.
 private func handleCrash(_ signal: Int32) {
+    // Reading symbols can wait on a lock the crash left held. SIGALRM then ends the process, so
+    // it never hangs holding the hotkeys.
+    alarm(crashTimeLimit)
     if let crashHeader { write(crashLog, crashHeader, strlen(crashHeader)) }
     if let crashFrames {
         let count = backtrace(crashFrames, CrashReporter.maxFrames)

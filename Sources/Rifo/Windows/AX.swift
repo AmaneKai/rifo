@@ -12,6 +12,29 @@ enum AX {
     // Not among the SDK's named attributes, though every app with a full-screen mode has it.
     static let fullScreenAttribute = "AXFullScreen"
 
+    // How long an app that did not answer is left alone, so that one hung app costs one
+    // timeout and not one for every question about each of its windows. Shorter than
+    // Placement.settleTime, so a move asked again is really sent.
+    private static let cooldown: TimeInterval = 0.4
+    // Main thread only, like every call into Accessibility.
+    nonisolated(unsafe) private static var silentUntil: [pid_t: Date] = [:]
+
+    static func isSilent(_ element: AXUIElement) -> Bool {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success, let until = silentUntil[pid]
+        else { return false }
+        if Date() < until { return true }
+        silentUntil[pid] = nil
+        return false
+    }
+
+    private static func note(_ status: AXError, from element: AXUIElement) {
+        var pid: pid_t = 0
+        guard status == .cannotComplete, AXUIElementGetPid(element, &pid) == .success
+        else { return }
+        silentUntil[pid] = Date() + cooldown
+    }
+
     static func configure() {
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout)
     }
@@ -52,16 +75,27 @@ enum AX {
         return AXValueGetValue(value, .cgSize, &size) ? size : nil
     }
 
-    static func set(_ element: AXUIElement, _ attribute: String, point: CGPoint) {
+    @discardableResult
+    static func set(_ element: AXUIElement, _ attribute: String, point: CGPoint) -> Bool {
         var point = point
-        guard let value = AXValueCreate(.cgPoint, &point) else { return }
-        AXUIElementSetAttributeValue(element, attribute as CFString, value)
+        guard let value = AXValueCreate(.cgPoint, &point) else { return false }
+        return set(element, attribute, to: value)
     }
 
-    static func set(_ element: AXUIElement, _ attribute: String, size: CGSize) {
+    @discardableResult
+    static func set(_ element: AXUIElement, _ attribute: String, size: CGSize) -> Bool {
         var size = size
-        guard let value = AXValueCreate(.cgSize, &size) else { return }
-        AXUIElementSetAttributeValue(element, attribute as CFString, value)
+        guard let value = AXValueCreate(.cgSize, &size) else { return false }
+        return set(element, attribute, to: value)
+    }
+
+    // False only when the app did not answer, so a caller can give up on what would follow.
+    @discardableResult
+    static func set(_ element: AXUIElement, _ attribute: String, to value: CFTypeRef) -> Bool {
+        guard !isSilent(element) else { return false }
+        let status = AXUIElementSetAttributeValue(element, attribute as CFString, value)
+        note(status, from: element)
+        return status != .cannotComplete
     }
 
     static func close(_ element: AXUIElement) {
@@ -70,9 +104,11 @@ enum AX {
     }
 
     private static func raw(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+        guard !isSilent(element) else { return nil }
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
-        else { return nil }
+        let status = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+        note(status, from: element)
+        guard status == .success else { return nil }
         return value
     }
 
@@ -136,8 +172,9 @@ struct AXWindow {
     // Size first, so a window moving to a smaller screen fits before it moves, then again
     // after the move, because macOS limits a window's size to the screen it is on.
     func setFrame(_ frame: CGRect) {
-        AX.set(element, kAXSizeAttribute, size: frame.size)
-        AX.set(element, kAXPositionAttribute, point: frame.origin)
+        guard AX.set(element, kAXSizeAttribute, size: frame.size),
+            AX.set(element, kAXPositionAttribute, point: frame.origin)
+        else { return }
         AX.set(element, kAXSizeAttribute, size: frame.size)
     }
 
@@ -146,7 +183,7 @@ struct AXWindow {
     }
 
     func focus() {
-        AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+        guard AX.set(element, kAXMainAttribute, to: kCFBooleanTrue) else { return }
         raise()
         NSRunningApplication(processIdentifier: pid)?.activate()
     }
@@ -155,7 +192,7 @@ struct AXWindow {
     // moved off screen would be stranded there if rifo stopped.
     func setMinimized(_ minimized: Bool) {
         let value: CFBoolean = minimized ? kCFBooleanTrue : kCFBooleanFalse
-        AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, value)
+        AX.set(element, kAXMinimizedAttribute, to: value)
     }
 
     func close() {

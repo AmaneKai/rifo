@@ -9,7 +9,7 @@ extension TabController {
 
     // ⌥⇧-: out of the tabs and out of sight.
     func moveToScratchpad() {
-        guard let id = focused, let entry = windows[id] else { return }
+        guard let (id, entry) = movableFocus() else { return }
         let wasTabbed = !model.isFloating(id)
         let display = displayOf(id)
         model.sendToScratchpad(id)
@@ -35,7 +35,7 @@ extension TabController {
         let frame = display.map { scratchpadFrame(for: next, on: $0) }
         if let display {
             pendingFloatingDisplay[next] = (
-                display: display.id, until: Date() + Config.focusSettleTime
+                display: display.id, until: Date() + Config.displayHintTime
             )
             if model.isFilled(next) {
                 model.moveReturnFrame(of: next, to: centeredFloatingFrame(on: display))
@@ -46,21 +46,32 @@ extension TabController {
         if let frame { entry.window.setFrame(frame) }
         entry.window.setMinimized(false)
         if let frame { entry.window.setFrame(frame) }
+        pendingUnminimize[next] = Date() + Self.minimizeSettleTime
         focusWindow(next)
     }
 
     private func scratchpadFrame(for id: WindowID, on display: Display) -> CGRect {
-        model.isFilled(id) ? display.tileArea : centeredFloatingFrame(on: display)
+        model.isFilled(id)
+            ? display.tileArea
+            : centeredFloatingFrame(on: display, size: windows[id]?.window.frame?.size)
     }
 
     private func shownScratchpadWindow() -> WindowID? {
-        model.scratchpad.first { isPresent($0) && pendingMinimize[$0] == nil }
+        model.scratchpad.first {
+            (isPresent($0) || pendingUnminimize[$0] != nil) && pendingMinimize[$0] == nil
+        }
     }
 
     private func minimizeScratchpad(_ id: WindowID, entry: WindowRegistry.Entry) {
         pendingMinimize[id] = Date() + Self.minimizeSettleTime
-        if id == focused { focus.forget(id) }
+        pendingUnminimize[id] = nil
+        let hadFocus = id == focused
+        let back = focus.previous
+        if hadFocus { focus.forget(id) }
         entry.window.setMinimized(true)
+        // Focus goes back where it was, not to nothing.
+        let previous = back.flatMap { isPresent($0) && $0 != id ? $0 : nil }
+        if hadFocus, let next = previous ?? shownWindow(on: focusedDisplay) { focusWindow(next) }
     }
 
     private func nextLiveScratchpadEntry() -> (id: WindowID, entry: WindowRegistry.Entry)? {

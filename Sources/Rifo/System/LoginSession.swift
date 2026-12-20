@@ -8,9 +8,11 @@ enum LoginSession {
     // In the window server's session dictionary; a new one for every login.
     private static let loginIDKey = "CGSSessionUniqueSessionUUID"
 
-    static var id: String {
+    // Nil when either part is unknown: a partial name would match another login's.
+    static var id: String? {
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-        let login = session?[loginIDKey] as? String ?? ""
+        guard let login = session?[loginIDKey] as? String, !login.isEmpty, !bootID.isEmpty
+        else { return nil }
         return bootID + "/" + login
     }
 

@@ -71,8 +71,4 @@ enum Command: String, CaseIterable {
         default: nil
         }
     }
-
-    var notificationName: Notification.Name {
-        Notification.Name(Config.notificationPrefix + rawValue)
-    }
 }

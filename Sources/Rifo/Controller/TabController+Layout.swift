@@ -7,7 +7,7 @@ extension TabController {
     func assignScreens() {
         guard !displays.isEmpty else { return }
         let liveDisplays = Set(displays.map(\.id))
-        for window in onScreen where windows.contains(window.id) {
+        for window in onScreen where isTabbed(window.id) {
             if let display = model.screen(of: window.id), liveDisplays.contains(display) {
                 continue
             }
@@ -36,8 +36,13 @@ extension TabController {
         let now = Date()
         var needsRecheck = false
         var laidOut: Set<WindowID> = []
+        // A window held by the mouse is being dragged or resized: it is judged once let go.
+        if isMouseDown() {
+            placement.keepAttempts(for: [])
+            return scheduleRecheck()
+        }
         for window in onScreen {
-            guard let entry = windows[window.id], !entry.window.isFullScreen,
+            guard let entry = windows[window.id], !fullScreenIDs.contains(window.id),
                 let target = target(for: window.id)
             else { continue }
             laidOut.insert(window.id)
@@ -67,7 +72,10 @@ extension TabController {
     // the whole split forward; raisedSplit stops the focus changes this causes from
     // triggering it again.
     func raiseFocusedSplit() {
-        guard let focusedID = focused, let display = displayOf(focusedID),
+        // Focus on no window, as for a moment under Spotlight, changes nothing.
+        guard let focusedID = focused else { return }
+        // A zoomed half covers the other, which then has no need to come forward.
+        guard !model.isFilled(focusedID), let display = displayOf(focusedID),
             let split = model.split(containing: focusedID), isWhole(split, on: display.id)
         else {
             raisedSplit = []
@@ -92,7 +100,7 @@ extension TabController {
     }
 
     // Both halves showing on the same screen; otherwise each fills the area on its own.
-    private func isWhole(_ split: Split, on display: CGDirectDisplayID) -> Bool {
+    func isWhole(_ split: Split, on display: CGDirectDisplayID) -> Bool {
         split.ids.allSatisfy { isPresent($0) && model.screen(of: $0) == display }
     }
 

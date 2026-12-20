@@ -3,7 +3,7 @@ extension TabController {
     // from now on.
     func loadSettings() {
         let result = settingsFile.load()
-        settings = result.settings
+        if !result.isRejected { settings = result.settings }
         for problem in result.problems { Log.warning("config: \(problem)") }
         setResizeMode(false)
         onSettingsChange?(settings)

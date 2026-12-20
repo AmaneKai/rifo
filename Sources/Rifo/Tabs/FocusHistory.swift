@@ -7,6 +7,9 @@ struct FocusHistory {
     private struct Request {
         let id: WindowID
         let until: Date
+        // What to go back to if the focus never gets there.
+        let last: WindowID?
+        let previous: WindowID?
     }
 
     private(set) var current: WindowID?
@@ -17,19 +20,23 @@ struct FocusHistory {
     private var request: Request?
 
     mutating func requested(_ id: WindowID, trustedUntil until: Date) {
-        request = Request(id: id, until: until)
+        request = Request(
+            id: id, until: until, last: request.map(\.last) ?? last,
+            previous: request.map(\.previous) ?? previous)
         settle(on: id)
     }
 
     // What macOS reports now. `exists` says whether a window is still there.
     mutating func reported(_ id: WindowID?, at now: Date, exists: (WindowID) -> Bool) {
         if let request, id != request.id {
-            if !exists(request.id) {
-                forget(request.id)
-            } else if now < request.until {
+            let isThere = exists(request.id)
+            if isThere, now < request.until {
                 current = request.id
                 return
             }
+            last = request.last
+            previous = request.previous
+            if !isThere { forget(request.id) }
         }
         request = nil
         settle(on: id)

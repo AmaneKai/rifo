@@ -67,6 +67,8 @@ enum Log {
         let descriptor = open(
             path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, Config.logFileMode)
         guard descriptor >= 0 else { return nil }
+        // Also tightens a log an older rifo left readable by everyone.
+        fchmod(descriptor, Config.logFileMode)
         var status = stat()
         if fstat(descriptor, &status) == 0 {
             bytesWritten = Int64(status.st_size)

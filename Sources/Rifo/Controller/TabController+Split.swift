@@ -9,7 +9,14 @@ extension TabController {
     // split of the other orientation it turns it; pressed again on its own split it undoes it.
     func toggleSplit(_ command: Command) {
         guard let isStacked = command.splitIsStacked, let focusedID = focused else { return }
-        guard model.pressSplitKey(on: focusedID, isStacked: isStacked) == .notInSplit else {
+        // A split with a half out of sight is not one to turn or undo: a new one is offered.
+        let split = model.split(containing: focusedID)
+        let isShowing = split.map { split in
+            displayOf(focusedID).map { isWhole(split, on: $0.id) } ?? false
+        }
+        if isShowing != false,
+            model.pressSplitKey(on: focusedID, isStacked: isStacked) != .notInSplit
+        {
             return
         }
         openSplitPicker(isStacked: isStacked)

@@ -16,19 +16,12 @@ extension TabController {
 
     // ⌥Enter.
     func openTerminal() {
-        let process = Process()
-        // Through env, so the config file may name a program without its full path.
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = settings.terminal.map { ($0 as NSString).expandingTildeInPath }
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        process.terminationHandler = { finished in
-            guard finished.terminationStatus != 0 else { return }
-            Log.error("terminal exited with status \(finished.terminationStatus)")
-        }
+        let arguments = settings.terminal.map { ($0 as NSString).expandingTildeInPath }
         do {
-            try process.run()
+            try Spawn.run(arguments) { status in
+                guard status != 0 else { return }
+                Log.error("terminal exited with status \(status)")
+            }
         } catch {
             Log.error("cannot open a terminal: \(error.localizedDescription)")
         }

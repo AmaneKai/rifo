@@ -6,7 +6,7 @@ import CoreGraphics
 //
 // Invariants, kept by every method: a window in a split is not floating and is in no other
 // split; a window in the scratchpad floats; saved frames belong to filled floating windows.
-struct TabModel: Equatable, Codable {
+struct TabModel: Equatable {
     // What pressing a split key on a window did.
     enum SplitKeyResult: Equatable {
         case notInSplit, undone, turned
@@ -68,12 +68,19 @@ struct TabModel: Equatable, Codable {
 
     // `tabbed` in the order new ones should take; see TabOrder.sync.
     mutating func syncOrder(with tabbed: [WindowID], insertingAfter anchor: WindowID?) {
-        order.sync(with: tabbed, insertingAfter: anchor)
+        order.sync(with: tabbed, insertingAfter: anchor.map(lastOfTab))
     }
 
     // Splits with a half not in `usable`, such as a closed window, are undone.
     mutating func undoSplits(keeping usable: Set<WindowID>) {
         splits.removeAll { !$0.ids.allSatisfy(usable.contains) }
+    }
+
+    // The window of the anchor's tab that comes last in the order: a new tab goes after a
+    // split, never between its halves.
+    private func lastOfTab(_ anchor: WindowID) -> WindowID {
+        guard let members = split(containing: anchor)?.ids else { return anchor }
+        return order.ids.last(where: members.contains) ?? anchor
     }
 
     // MARK: Screens and order
@@ -109,7 +116,7 @@ struct TabModel: Equatable, Codable {
         filled.remove(id)
         framesBeforeFill[id] = nil
         scratchpad.removeAll { $0 == id }
-        order.insert(id, after: anchor)
+        order.insert(id, after: anchor.map(lastOfTab))
         screens[id] = display
     }
 
@@ -153,6 +160,7 @@ struct TabModel: Equatable, Codable {
     // The same orientation undoes the split; the other one turns it.
     mutating func pressSplitKey(on id: WindowID, isStacked: Bool) -> SplitKeyResult {
         guard let index = splitIndex(containing: id) else { return .notInSplit }
+        filled.subtract(splits[index].ids)
         if splits[index].isStacked == isStacked {
             splits.remove(at: index)
             return .undone
@@ -162,7 +170,17 @@ struct TabModel: Equatable, Codable {
     }
 
     mutating func swapSplitHalves(containing id: WindowID) {
-        splitIndex(containing: id).map { splits[$0].swapHalves() }
+        guard let index = splitIndex(containing: id) else { return }
+        splits[index].swapHalves()
+        order.swap(splits[index].ids[0], splits[index].ids[1])
+        filled.subtract(splits[index].ids)
+    }
+
+    // Focus moving to one half of a split ends the other half's zoom, or they would overlap.
+    mutating func unfillSiblings(of id: WindowID) {
+        for sibling in split(containing: id)?.ids ?? [] where sibling != id {
+            filled.remove(sibling)
+        }
     }
 
     mutating func resizeSplit(containing id: WindowID, by points: CGFloat, in area: CGRect) {
@@ -194,5 +212,35 @@ struct TabModel: Equatable, Codable {
         framesBeforeFill = framesBeforeFill.filter { !isGone($0.key) }
         scratchpad.removeAll(where: isGone)
         screens = screens.filter { !isGone($0.key) }
+    }
+}
+
+// A damaged or edited state file is refused whole, so no broken invariant gets in.
+extension TabModel: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case order, splits, floating, filled, framesBeforeFill, scratchpad, screens
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        order = try values.decode(TabOrder.self, forKey: .order)
+        splits = try values.decode([Split].self, forKey: .splits)
+        floating = try values.decode(Set<WindowID>.self, forKey: .floating)
+        filled = try values.decode(Set<WindowID>.self, forKey: .filled)
+        framesBeforeFill = try values.decode([WindowID: CGRect].self, forKey: .framesBeforeFill)
+        scratchpad = try values.decode([WindowID].self, forKey: .scratchpad)
+        screens = try values.decode([WindowID: CGDirectDisplayID].self, forKey: .screens)
+        guard isConsistent else {
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: values.codingPath, debugDescription: "broken invariant"))
+        }
+    }
+
+    private var isConsistent: Bool {
+        let members = splits.flatMap(\.ids)
+        return Set(members).count == members.count && floating.isDisjoint(with: members)
+            && floating.isDisjoint(with: order.ids)
+            && Set(scratchpad).count == scratchpad.count && floating.isSuperset(of: scratchpad)
+            && framesBeforeFill.keys.allSatisfy { filled.contains($0) && floating.contains($0) }
     }
 }

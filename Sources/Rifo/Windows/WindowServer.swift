@@ -14,6 +14,16 @@ struct OnScreenWindow: Equatable {
 enum WindowServer {
     private static let normalWindowLayer = 0
 
+    // Every window that exists, on any space, minimised or hidden; nil when the list cannot
+    // be read, which must not be taken to mean there are none.
+    static func allIDs() -> Set<WindowID>? {
+        let options: CGWindowListOption = [.excludeDesktopElements]
+        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]],
+            !list.isEmpty
+        else { return nil }
+        return Set(list.compactMap { ($0[kCGWindowNumber as String] as? Int).map(String.init) })
+    }
+
     // Front to back. Every tab on a screen shares one frame, so the frontmost of them is the
     // one actually showing.
     static func windows() -> [OnScreenWindow] {

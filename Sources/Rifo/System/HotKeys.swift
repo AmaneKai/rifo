@@ -15,11 +15,14 @@ final class HotKeyCenter {
     }
 
     private let onPress: (Command) -> Void
-    // Main keys first, then resize mode's, so a key's id is its index here.
-    private var bindings: [Binding] = []
-    private var mainCount = 0
-    private var mainReferences: [EventHotKeyRef] = []
-    private var modeReferences: [EventHotKeyRef] = []
+    // The keys held now, by id. Ids are never used twice, so a press still queued for a key
+    // that has been let go runs nothing.
+    private var commands: [UInt32: Command] = [:]
+    private var nextID: UInt32 = 0
+    private var resizeBindings: [Binding] = []
+    private var mainReferences: [UInt32: EventHotKeyRef] = [:]
+    private var modeReferences: [UInt32: EventHotKeyRef] = [:]
+    private var handler: EventHandlerRef?
 
     init(onPress: @escaping (Command) -> Void) {
         self.onPress = onPress
@@ -27,6 +30,7 @@ final class HotKeyCenter {
 
     // Listens for key presses; `bind` says which keys.
     func register() {
+        guard handler == nil else { return }
         var pressed = EventTypeSpec(
             eventClass: OSType(kEventClassKeyboard),
             eventKind: UInt32(kEventHotKeyPressed))
@@ -38,7 +42,7 @@ final class HotKeyCenter {
                 guard let context else { return OSStatus(eventNotHandledErr) }
                 let center = Unmanaged<HotKeyCenter>.fromOpaque(context).takeUnretainedValue()
                 return center.handle(event)
-            }, Self.eventTypeCount, &pressed, context, nil)
+            }, Self.eventTypeCount, &pressed, context, &handler)
         if handlerStatus != noErr { Log.error("cannot install hotkey handler (\(handlerStatus))") }
     }
 
@@ -46,31 +50,42 @@ final class HotKeyCenter {
     // until the mode is on.
     func bind(keys: [KeyChord: Command], resizeKeys: [KeyChord: Command]) {
         setResizeMode(false)
-        mainReferences.forEach { UnregisterEventHotKey($0) }
-        let main = keys.map { Binding(chord: $0.key, command: $0.value) }
-        mainCount = main.count
-        bindings = main + resizeKeys.map { Binding(chord: $0.key, command: $0.value) }
-        mainReferences = (0..<mainCount).compactMap(register)
+        release(&mainReferences)
+        resizeBindings = resizeKeys.map { Binding(chord: $0.key, command: $0.value) }
+        mainReferences = hold(keys.map { Binding(chord: $0.key, command: $0.value) })
     }
 
     // Resize mode's keys, held only while it is on.
     func setResizeMode(_ on: Bool) {
-        modeReferences.forEach { UnregisterEventHotKey($0) }
-        modeReferences = on ? (mainCount..<bindings.count).compactMap(register) : []
+        release(&modeReferences)
+        if on { modeReferences = hold(resizeBindings) }
     }
 
-    private func register(_ index: Int) -> EventHotKeyRef? {
-        let binding = bindings[index]
-        var reference: EventHotKeyRef?
-        let id = EventHotKeyID(signature: Self.signature, id: UInt32(index))
-        let status = RegisterEventHotKey(
-            UInt32(binding.chord.keyCode), UInt32(binding.chord.modifiers), id,
-            GetApplicationEventTarget(), 0, &reference)
-        guard status == noErr, let reference else {
-            Log.error("hotkey \(binding.command.rawValue) is taken (\(status))")
-            return nil
+    private func hold(_ bindings: [Binding]) -> [UInt32: EventHotKeyRef] {
+        var held: [UInt32: EventHotKeyRef] = [:]
+        for binding in bindings {
+            var reference: EventHotKeyRef?
+            nextID += 1
+            let id = EventHotKeyID(signature: Self.signature, id: nextID)
+            let status = RegisterEventHotKey(
+                UInt32(binding.chord.keyCode), UInt32(binding.chord.modifiers), id,
+                GetApplicationEventTarget(), 0, &reference)
+            guard status == noErr, let reference else {
+                Log.error("hotkey \(binding.command.rawValue) is taken (\(status))")
+                continue
+            }
+            held[nextID] = reference
+            commands[nextID] = binding.command
         }
-        return reference
+        return held
+    }
+
+    private func release(_ held: inout [UInt32: EventHotKeyRef]) {
+        for (id, reference) in held {
+            UnregisterEventHotKey(reference)
+            commands[id] = nil
+        }
+        held = [:]
     }
 
     private func handle(_ event: EventRef?) -> OSStatus {
@@ -80,11 +95,10 @@ final class HotKeyCenter {
             EventParamType(typeEventHotKeyID), nil,
             MemoryLayout<EventHotKeyID>.size, nil, &hotKeyID)
         guard status == noErr else { return status }
-        let index = Int(hotKeyID.id)
-        guard hotKeyID.signature == Self.signature, bindings.indices.contains(index) else {
+        guard hotKeyID.signature == Self.signature, let command = commands[hotKeyID.id] else {
             return OSStatus(eventNotHandledErr)
         }
-        onPress(bindings[index].command)
+        onPress(command)
         return noErr
     }
 }

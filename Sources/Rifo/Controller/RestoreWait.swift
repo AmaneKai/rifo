@@ -1,8 +1,8 @@
 import Foundation
 
-// After a restart, the windows remembered from before. Apps that are slow to answer at launch
-// are retried for a few seconds, and their windows keep their places meanwhile; after the
-// deadline, whatever has not come back is given up.
+// After a restart, the windows remembered from before and not found yet. Apps that are slow to
+// answer at launch are retried for a few seconds. After the deadline, only windows that still
+// exist are kept waiting: one on another space cannot be found until that space shows.
 struct RestoreWait {
     private(set) var ids: Set<WindowID> = []
     private var deadline = Date.distantPast
@@ -16,15 +16,21 @@ struct RestoreWait {
 
     func remembers(_ id: WindowID) -> Bool { ids.contains(id) }
 
-    // A remembered window not found yet, while there is still time.
-    func awaits(_ id: WindowID, at now: Date, isFound: Bool) -> Bool {
-        !isFound && ids.contains(id) && now < deadline
+    // It keeps its place until then.
+    func awaits(_ id: WindowID, isFound: Bool) -> Bool {
+        !isFound && ids.contains(id)
     }
 
-    // True once, when the wait has just run out.
-    mutating func endIfDue(at now: Date) -> Bool {
-        guard isWaiting, now >= deadline else { return false }
-        ids = []
-        return true
+    mutating func found(_ id: WindowID) {
+        ids.remove(id)
+    }
+
+    // Past the deadline, gives up on the windows that no longer exist and returns them.
+    // `existing` is asked only then, and nil means it is not known.
+    mutating func giveUp(at now: Date, existing: () -> Set<WindowID>?) -> Set<WindowID> {
+        guard isWaiting, now >= deadline, let existing = existing() else { return [] }
+        let gone = ids.subtracting(existing)
+        ids.subtract(gone)
+        return gone
     }
 }
