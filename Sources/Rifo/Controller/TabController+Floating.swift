@@ -57,15 +57,14 @@ extension TabController {
         else { return false }
         let step = CGFloat(settings.resizeStep)
         let change = (width: direction.width * step, height: direction.height * step)
-        guard !model.isFloating(id) else {
-            resizeFloating(entry.window, by: change)
-            return true
-        }
+        guard !model.isFloating(id) else { return resizeFloating(entry.window, by: change) }
         // A half on its own fills the screen, with no divider to see moving.
         guard let split = model.split(containing: id), let display = displayOf(id),
             isWhole(split, on: display.id)
         else { return false }
+        // Along the divider there is nothing to move.
         let points = split.isStacked ? change.height : change.width
+        guard points != 0 else { return false }
         model.resizeSplit(containing: id, by: points, in: display.tileArea)
         return true
     }
@@ -76,11 +75,14 @@ extension TabController {
     }
 
     // Never below a reachable size on either side, so a window cannot be shrunk out of reach.
-    private func resizeFloating(_ window: AXWindow, by change: (width: CGFloat, height: CGFloat)) {
-        guard let frame = window.frame else { return }
+    private func resizeFloating(
+        _ window: AXWindow, by change: (width: CGFloat, height: CGFloat)
+    ) -> Bool {
+        guard let frame = window.frame else { return false }
         let size = CGSize(
             width: max(frame.width + change.width, Self.minFloatingSize),
             height: max(frame.height + change.height, Self.minFloatingSize))
         window.setFrame(CGRect(origin: frame.origin, size: size))
+        return true
     }
 }

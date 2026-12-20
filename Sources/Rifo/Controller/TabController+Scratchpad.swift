@@ -12,11 +12,14 @@ extension TabController {
         guard let (id, entry) = movableFocus() else { return }
         let wasTabbed = !model.isFloating(id)
         let display = displayOf(id)
-        model.sendToScratchpad(id)
+        let wasFilled = model.isFilled(id)
+        let frameBeforeFill = model.sendToScratchpad(id)
         placement.forget(id)
         pendingFloatingDisplay[id] = nil
-        if wasTabbed, let display {
-            entry.window.setFrame(centeredFloatingFrame(on: display))
+        // A tab or a filled window has the whole area, which it should not come back with.
+        let shrunk = display.map { centeredFloatingFrame(on: $0) }
+        if wasTabbed || wasFilled, let frame = frameBeforeFill ?? shrunk {
+            entry.window.setFrame(frame)
         }
         minimizeScratchpad(id, entry: entry)
     }

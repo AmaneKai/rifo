@@ -150,7 +150,11 @@ struct AXWindow {
     }
 
     // Native full screen: the window has a space of its own and must not be laid out.
-    var isFullScreen: Bool { AX.value(element, AX.fullScreenAttribute) ?? false }
+    // Nil when the app did not answer, so what was last known stands.
+    var isFullScreen: Bool? {
+        let value: Bool? = AX.value(element, AX.fullScreenAttribute)
+        return value ?? (AX.isSilent(element) ? nil : false)
+    }
 
     var isMinimized: Bool { AX.value(element, kAXMinimizedAttribute) ?? false }
 

@@ -118,8 +118,7 @@ final class TabController: NSObject {
             Log.debug("focus \(focus.current ?? "none") (macOS reports \(report ?? "none"))")
         }
         onScreen.filter { isTabbed($0.id) }.forEach { windows.refreshTitle(of: $0.id) }
-        fullScreenIDs = Set(
-            onScreen.map(\.id).filter { windows[$0]?.window.isFullScreen == true })
+        fullScreenIDs = Set(onScreen.map(\.id).filter(isFullScreen))
         // Resize mode's plain letters are not held over a full-screen app, where no bar says so.
         if let focused, fullScreenIDs.contains(focused) { setResizeMode(false) }
         assignScreens()
@@ -149,9 +148,13 @@ final class TabController: NSObject {
     // The focused window, unless it has a full-screen space to itself, where nothing that
     // moves or hides windows applies.
     func movableFocus() -> (id: WindowID, entry: WindowRegistry.Entry)? {
-        guard let id = focused, let entry = windows[id], !entry.window.isFullScreen
-        else { return nil }
+        guard let id = focused, let entry = windows[id], !isFullScreen(id) else { return nil }
         return (id, entry)
+    }
+
+    private func isFullScreen(_ id: WindowID) -> Bool {
+        guard let entry = windows[id] else { return false }
+        return entry.window.isFullScreen ?? fullScreenIDs.contains(id)
     }
 
     func focusWindow(_ id: WindowID) {

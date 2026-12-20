@@ -119,6 +119,7 @@ final class WindowWatcher {
 
 // One app's observer and the windows it follows.
 private final class AppWatch {
+    private static let maxDelayedScans = 3
     private static let secondaryNotifications = [
         kAXFocusedWindowChangedNotification,
         kAXApplicationHiddenNotification,
@@ -236,12 +237,17 @@ private final class AppWatch {
         return true
     }
 
-    private func scheduleDelayedScan() {
+    // An app that did not answer is left alone for longer than the delay, so a scan that met
+    // silence is tried again, a few times.
+    private func scheduleDelayedScan(attempt: Int = 0) {
         guard pendingScan == nil else { return }
         let item = DispatchWorkItem { [weak self] in
             guard let self, self.observer != nil else { return }
             self.pendingScan = nil
             self.scan()
+            if AX.isSilent(self.element), attempt < Self.maxDelayedScans {
+                self.scheduleDelayedScan(attempt: attempt + 1)
+            }
             self.watcher?.report(.changed)
         }
         pendingScan = item

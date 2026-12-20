@@ -8,8 +8,8 @@ struct FocusHistory {
         let id: WindowID
         let until: Date
         // What to go back to if the focus never gets there.
-        let last: WindowID?
-        let previous: WindowID?
+        var last: WindowID?
+        var previous: WindowID?
     }
 
     private(set) var current: WindowID?
@@ -44,10 +44,17 @@ struct FocusHistory {
 
     // A window that closed can no longer be gone back to.
     mutating func forget(_ id: WindowID) {
+        // It never got the focus it was asked for, so what was there before still stands.
+        if let request, request.id == id {
+            last = request.last
+            previous = request.previous
+            self.request = nil
+        }
+        if request?.last == id { request?.last = nil }
+        if request?.previous == id { request?.previous = nil }
         if current == id { current = nil }
         if last == id { last = nil }
         if previous == id { previous = nil }
-        if request?.id == id { request = nil }
     }
 
     private mutating func settle(on id: WindowID?) {

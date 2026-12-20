@@ -57,6 +57,32 @@ struct FailedFocusTests {
     }
 }
 
+struct ForgottenFocusTests {
+    private let now = Date(timeIntervalSinceReferenceDate: 0)
+
+    private func history() -> FocusHistory {
+        var focus = FocusHistory()
+        focus.reported("p", at: now) { _ in true }
+        focus.reported("a", at: now) { _ in true }
+        focus.requested("b", trustedUntil: now + 1)
+        return focus
+    }
+
+    @Test func closingTheRequestedWindowKeepsTheOneBefore() {
+        var focus = history()
+        focus.forget("b")
+        focus.reported("a", at: now) { _ in true }
+        #expect(focus.current == "a" && focus.previous == "p")
+    }
+
+    @Test func aClosedWindowIsNotBroughtBackByARollback() {
+        var focus = history()
+        focus.forget("p")
+        focus.reported("a", at: now + 2) { _ in true }
+        #expect(focus.previous == nil)
+    }
+}
+
 struct RestoreWaitTests {
     private let deadline = Date(timeIntervalSinceReferenceDate: 10)
 
@@ -85,8 +111,8 @@ struct DragTests {
 }
 
 @MainActor
-struct HiddenHalfTests {
-    @Test func aSplitWithAHalfOutOfSightIsNotResized() {
+struct SplitResizeTests {
+    private func splitController(showing: [String]) -> TabController {
         let controller = TabController()
         let element = AXUIElementCreateApplication(getpid())
         for id in ["a", "b"] {
@@ -99,11 +125,31 @@ struct HiddenHalfTests {
         _ = controller.model.split("a", with: "b", isStacked: false)
         controller.model.place("a", on: 1)
         controller.model.place("b", on: 1)
-        controller.onScreen = [OnScreenWindow(id: "a", frame: area)]
+        controller.onScreen = showing.map { OnScreenWindow(id: $0, frame: area) }
         controller.focus.requested("a", trustedUntil: .distantFuture)
+        return controller
+    }
 
+    @Test func aSplitWithAHalfOutOfSightIsNotResized() {
+        let controller = splitController(showing: ["a"])
         #expect(!controller.resizeFocused(.resizeWider))
         #expect(controller.model.split(containing: "a")?.ratio == Split.evenRatio)
+    }
+
+    @Test func aKeyThatCannotMoveTheDividerDoesNothing() {
+        let controller = splitController(showing: ["a", "b"])
+        #expect(!controller.resizeFocused(.resizeTaller))
+        #expect(controller.resizeFocused(.resizeWider))
+    }
+}
+
+struct ScratchpadFillTests {
+    @Test func aFilledWindowsOldFrameIsHandedBack() {
+        var model = TabModel()
+        model.float("a")
+        model.fill("a", returningTo: area)
+        #expect(model.sendToScratchpad("a") == area)
+        #expect(!model.isFilled("a"))
     }
 }
 

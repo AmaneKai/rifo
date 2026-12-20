@@ -189,11 +189,15 @@ struct TabModel: Equatable {
 
     // MARK: Scratchpad
 
-    // Floats it and puts it last in line.
-    mutating func sendToScratchpad(_ id: WindowID) {
+    // Floats it and puts it last in line. Returns the frame a filled window had before, which
+    // floating forgets and the window should get back.
+    @discardableResult
+    mutating func sendToScratchpad(_ id: WindowID) -> CGRect? {
+        let frameBeforeFill = framesBeforeFill[id]
         float(id)
         scratchpad.removeAll { $0 == id }
         scratchpad.append(id)
+        return frameBeforeFill
     }
 
     // The window to show next, which then goes to the back of the line, like i3's cycling.
