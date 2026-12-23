@@ -40,9 +40,11 @@ struct WindowRegistry {
     }
 
     // Titles change as people work, such as a browser's on every page, so tabs read them again.
-    // Transient AX failures return nil and must not wipe the cached title.
-    mutating func refreshTitle(of id: WindowID) {
-        guard let title = entries[id]?.window.axTitle else { return }
+    // Transient AX failures return nil and must not wipe the cached title. False when the
+    // title could not be read.
+    mutating func refreshTitle(of id: WindowID) -> Bool {
+        guard let title = entries[id]?.window.axTitle else { return false }
         entries[id]?.title = title
+        return true
     }
 }

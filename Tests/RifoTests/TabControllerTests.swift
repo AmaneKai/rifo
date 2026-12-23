@@ -70,6 +70,36 @@ struct TabControllerTests {
         #expect(!asked)
     }
 
+    @Test func switchingAsksMacOSOnlyWhenTheKnownFocusCannotBeRight() {
+        let controller = TabController()
+        register("a", in: controller)
+        let now = Date()
+        #expect(controller.needsFocusReport(frontmost: getpid(), at: now))
+
+        controller.focus.reported("a", at: now, exists: { _ in true })
+        #expect(!controller.needsFocusReport(frontmost: getpid(), at: now))
+        #expect(controller.needsFocusReport(frontmost: getpid() + 1, at: now))
+
+        // On its way to the front, so the app still in front proves nothing.
+        controller.focus.requested("a", trustedUntil: now + 1)
+        #expect(!controller.needsFocusReport(frontmost: getpid() + 1, at: now))
+        #expect(controller.needsFocusReport(frontmost: getpid() + 1, at: now + 2))
+    }
+
+    @Test func onlyAWindowCoveringTheBarCanBeFullScreen() {
+        let controller = TabController()
+        controller.displays = [left, right]
+        #expect(controller.fillsTileArea(left.tileArea))
+        #expect(controller.fillsTileArea(right.tileArea))
+        #expect(!controller.fillsTileArea(left.frame))
+    }
+
+    @Test func onlyFocusCommandsSkipTheFirstRefresh() {
+        let quick = Command.allCases.filter(\.onlyMovesFocus)
+        #expect(quick.count == 14)
+        #expect(!quick.contains { $0.movesWindow || $0 == .close || $0 == .refresh })
+    }
+
     @Test func aWindowThatLeavesTheScreenMidMoveStopsTheRechecks() {
         let controller = TabController()
         register("a", in: controller)

@@ -53,6 +53,14 @@ enum Command: String, CaseIterable {
         }
     }
 
+    // Changes only which window has focus, so it can act before the windows are asked anything.
+    var onlyMovesFocus: Bool {
+        switch self {
+        case .next, .prev, .recent, .screenNext, .screenPrev: true
+        default: tabIndex != nil
+        }
+    }
+
     var movesWindow: Bool { self == .moveNext || self == .movePrev }
 
     // 0-based tab for tab-1 … tab-9.

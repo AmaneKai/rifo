@@ -6,7 +6,8 @@ final class WindowWatcher {
     enum Event {
         case appeared(AXWindow, NSRunningApplication)
         case gone(WindowID)
-        // Moved, resized, retitled, minimised, hidden, or focus moved: anything a refresh reads.
+        case retitled(WindowID)
+        // Moved, resized, minimised, hidden, or focus moved: anything a refresh reads.
         case changed
     }
 
@@ -53,7 +54,7 @@ final class WindowWatcher {
     }
 
     // Some apps close windows without saying so; those would be followed for ever.
-    private func prune() {
+    fileprivate func prune() {
         guard let existing = WindowServer.allIDs() else { return }
         for watch in apps.values { watch.drop(watch.windowIDs.filter { !existing.contains($0) }) }
     }
@@ -78,8 +79,9 @@ final class WindowWatcher {
 
     private func handleActivated(_ app: NSRunningApplication) {
         if let existing = apps[app.processIdentifier] {
-            existing.scan()
-            prune()
+            // Not now: the app is busy coming forward, and waiting for its answer would hold up
+            // the next key.
+            existing.scheduleDelayedScan(pruning: true)
         } else {
             watch(app, attempt: 0)
         }
@@ -137,6 +139,8 @@ private final class AppWatch {
     private var observer: AXObserver?
     private var windows: [WindowID: AXWindow] = [:]
     private var pendingScan: DispatchWorkItem?
+    // Asked for by any of the calls folded into the pending scan.
+    private var needsPrune = false
 
     var windowIDs: [WindowID] { Array(windows.keys) }
 
@@ -239,7 +243,9 @@ private final class AppWatch {
 
     // An app that did not answer is left alone for longer than the delay, so a scan that met
     // silence is tried again, a few times.
-    private func scheduleDelayedScan(attempt: Int = 0) {
+    // `pruning` also drops windows that closed without saying so.
+    func scheduleDelayedScan(attempt: Int = 0, pruning: Bool = false) {
+        needsPrune = needsPrune || pruning
         guard pendingScan == nil else { return }
         let item = DispatchWorkItem { [weak self] in
             guard let self, self.observer != nil else { return }
@@ -247,6 +253,10 @@ private final class AppWatch {
             self.scan()
             if AX.isSilent(self.element), attempt < Self.maxDelayedScans {
                 self.scheduleDelayedScan(attempt: attempt + 1)
+            }
+            if self.needsPrune {
+                self.needsPrune = false
+                self.watcher?.prune()
             }
             self.watcher?.report(.changed)
         }
@@ -263,6 +273,9 @@ private final class AppWatch {
             let match = windows.first { CFEqual($0.value.element, subject) }?.key
             guard let id = match ?? AX.windowID(subject) else { return }
             drop([id])
+        case kAXTitleChangedNotification:
+            let match = windows.first { CFEqual($0.value.element, subject) }?.key
+            watcher?.report(match.map { .retitled($0) } ?? .changed)
         default:
             watcher?.report(.changed)
         }

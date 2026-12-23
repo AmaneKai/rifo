@@ -26,6 +26,11 @@ struct FocusHistory {
         settle(on: id)
     }
 
+    // A window rifo focused is still on its way to the front.
+    func isSettling(at now: Date) -> Bool {
+        request.map { now < $0.until } ?? false
+    }
+
     // What macOS reports now. `exists` says whether a window is still there.
     mutating func reported(_ id: WindowID?, at now: Date, exists: (WindowID) -> Bool) {
         if let request, id != request.id {

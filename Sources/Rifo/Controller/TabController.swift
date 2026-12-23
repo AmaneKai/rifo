@@ -25,6 +25,8 @@ final class TabController: NSObject {
     var pickerPending = false
     // Read once in each refresh, as every read is a call into another app.
     var fullScreenIDs: Set<WindowID> = []
+    // Windows that said their title changed; read in the next refresh that shows them.
+    var staleTitles: Set<WindowID> = []
     var isMouseDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
     // What macOS says has focus; tests stand in for it.
     var focusedElement: () -> AXUIElement? = AX.focusedWindow
@@ -79,6 +81,7 @@ final class TabController: NSObject {
         // An open split menu owns the keyboard until it closes.
         guard !pickerPending else { return }
         Log.debug("command \(command.rawValue)")
+        if command.onlyMovesFocus { return switchFocus(command) }
         // A key is a fresh request: windows that refused their frame are asked again, in case
         // what stopped them, such as another window manager, has gone.
         placement = Placement()
@@ -101,8 +104,7 @@ final class TabController: NSObject {
     // Reads the world, brings the model in line with it, then acts and draws.
     func refresh() {
         let now = Date()
-        displays = Display.current(barHeight: StripStyle.height)
-        onScreen = WindowServer.windows()
+        lookAtScreen()
         pendingMinimize = pendingMinimize.filter { id, until in
             isPresent(id) && now < until
         }
@@ -117,8 +119,9 @@ final class TabController: NSObject {
         if focus.current != previousFocus {
             Log.debug("focus \(focus.current ?? "none") (macOS reports \(report ?? "none"))")
         }
-        onScreen.filter { isTabbed($0.id) }.forEach { windows.refreshTitle(of: $0.id) }
-        fullScreenIDs = Set(onScreen.map(\.id).filter(isFullScreen))
+        refreshTitles()
+        fullScreenIDs = Set(
+            onScreen.filter { !fillsTileArea($0.frame) }.map(\.id).filter(isFullScreen))
         // Resize mode's plain letters are not held over a full-screen app, where no bar says so.
         if let focused, fullScreenIDs.contains(focused) { setResizeMode(false) }
         assignScreens()
@@ -128,11 +131,7 @@ final class TabController: NSObject {
         model.undoSplits(keeping: splittable)
         let awaitedOrder = model.order.ids.filter(isAwaited)
         model.syncOrder(with: tabbedIDs() + awaitedOrder, insertingAfter: anchor)
-        if let focused, let display = displayOf(focused) {
-            focusedDisplay = display.id
-        } else if !displays.contains(where: { $0.id == focusedDisplay }) {
-            focusedDisplay = displays.first?.id
-        }
+        followFocusedDisplay()
         if let focused { model.unfillSiblings(of: focused) }
         applyLayout()
         raiseFocusedSplit()
@@ -142,7 +141,38 @@ final class TabController: NSObject {
 
     func select(_ id: WindowID) {
         focusWindow(id)
-        refresh()
+        followFocusedDisplay()
+        render()
+        scheduleRefresh()
+    }
+
+    // Asks the window server, which answers at once, unlike an app that is busy.
+    func lookAtScreen() {
+        displays = Display.current(barHeight: StripStyle.height)
+        onScreen = WindowServer.windows()
+    }
+
+    func followFocusedDisplay() {
+        if let focused, let display = displayOf(focused) {
+            focusedDisplay = display.id
+        } else if !displays.contains(where: { $0.id == focusedDisplay }) {
+            focusedDisplay = displays.first?.id
+        }
+    }
+
+    // The focused window is read every time, for apps that do not say when a title changes.
+    // One that did not answer stays stale and is asked again.
+    private func refreshTitles() {
+        let due = staleTitles.union(focused.map { [$0] } ?? [])
+        for id in due where isTabbed(id) && isPresent(id) {
+            if windows.refreshTitle(of: id) { staleTitles.remove(id) }
+        }
+    }
+
+    // A full-screen window covers the bar's place too, so one that fills just the tabs' area
+    // need not be asked.
+    func fillsTileArea(_ frame: CGRect) -> Bool {
+        displays.contains { Placement.matches(frame, $0.tileArea) }
     }
 
     // The focused window, unless it has a full-screen space to itself, where nothing that
@@ -188,7 +218,7 @@ final class TabController: NSObject {
         restore.awaits(id, isFound: windows.contains(id))
     }
 
-    private func perform(_ command: Command) {
+    func perform(_ command: Command) {
         switch command {
         case .tab1, .tab2, .tab3, .tab4, .tab5, .tab6, .tab7, .tab8, .tab9:
             if let index = command.tabIndex { focusTab(at: index) }
@@ -222,8 +252,11 @@ final class TabController: NSObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + Config.newWindowDelay) {
                 [weak self] in self?.refresh()
             }
+        case .retitled(let id):
+            staleTitles.insert(id)
         case .gone(let id):
             Log.debug("window \(id) gone")
+            staleTitles.remove(id)
             windows.remove(id)
             model.forget(id)
             focus.forget(id)
@@ -284,8 +317,8 @@ final class TabController: NSObject {
         }
     }
 
-    private func currentFocusReport() -> WindowID? {
-        AX.focusedWindow().flatMap(AX.windowID).flatMap {
+    func currentFocusReport() -> WindowID? {
+        focusedElement().flatMap(AX.windowID).flatMap {
             windows.contains($0) && pendingMinimize[$0] == nil ? $0 : nil
         }
     }

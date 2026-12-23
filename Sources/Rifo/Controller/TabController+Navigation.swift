@@ -1,7 +1,29 @@
-import CoreGraphics
-import Foundation
+import AppKit
 
 extension TabController {
+    // Focus moves first, on what is already known, and the windows are asked afterwards: a busy
+    // app must not hold up the keys.
+    func switchFocus(_ command: Command) {
+        lookAtScreen()
+        let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if needsFocusReport(frontmost: frontmost, at: Date()) {
+            focus.reported(currentFocusReport(), at: Date(), exists: windows.contains)
+        }
+        followFocusedDisplay()
+        perform(command)
+        // The next key may come before the refresh does.
+        followFocusedDisplay()
+        render()
+        scheduleRefresh()
+    }
+
+    // Focus changes arrive as events, so macOS is asked only when what is known cannot be right.
+    func needsFocusReport(frontmost: pid_t?, at now: Date) -> Bool {
+        if focus.isSettling(at: now) { return false }
+        guard let focused, let entry = windows[focused] else { return true }
+        return entry.window.pid != frontmost
+    }
+
     // A floating window has no tab of its own, so the keys then start from the tab showing.
     func step(_ command: Command) {
         let tabs = visibleTabs()
