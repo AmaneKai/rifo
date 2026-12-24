@@ -117,4 +117,27 @@ struct TabControllerTests {
         #expect(!controller.placement.hasPendingAttempt)
         #expect(!controller.recheckPending)
     }
+
+    @Test func theLastWindowClosingEmptiesTheBarWithoutAskingAnyApp() {
+        // A screen number no real bar has, so nothing is drawn.
+        let screen = Display(id: 30, number: 99, frame: left.frame, tileArea: left.tileArea)
+        let controller = TabController()
+        register("a", in: controller)
+        controller.displays = [screen]
+        controller.onScreen = [OnScreenWindow(id: "a", frame: left.tileArea)]
+        controller.model.syncOrder(with: ["a"], insertingAfter: nil)
+        controller.model.place("a", on: screen.id)
+        var asked = false
+        controller.focusedElement = {
+            asked = true
+            return nil
+        }
+        controller.render()
+        #expect(controller.strip.latest.count == 1)
+
+        controller.handle(.gone("a"))
+
+        #expect(controller.strip.latest.isEmpty)
+        #expect(!asked)
+    }
 }

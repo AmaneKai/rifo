@@ -43,7 +43,7 @@ extension TabController {
         }
         for window in onScreen {
             guard let entry = windows[window.id], !fullScreenIDs.contains(window.id),
-                let target = target(for: window.id)
+                undecidedSizes[window.id] == nil, let target = target(for: window.id)
             else { continue }
             laidOut.insert(window.id)
             guard placement.needsMove(window.id, to: target, from: window.frame, at: now)
@@ -57,7 +57,7 @@ extension TabController {
     }
 
     // An app that ignores a move sends no event, so rifo looks again itself.
-    private func scheduleRecheck() {
+    func scheduleRecheck() {
         guard !recheckPending else { return }
         recheckPending = true
         let delay = Placement.settleTime + Config.refreshDelay
@@ -85,7 +85,7 @@ extension TabController {
         raisedSplit = Set(split.ids)
         for id in split.ids where id != focusedID { windows[id]?.window.focus() }
         windows[focusedID]?.window.focus()
-        focus.requested(focusedID, trustedUntil: Date() + Config.focusSettleTime)
+        trustFocus(on: focusedID)
     }
 
     private func target(for id: WindowID) -> CGRect? {

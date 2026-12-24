@@ -26,6 +26,8 @@ enum Config {
     static let newWindowDelay: TimeInterval = 0.3
     // How long a window rifo focused counts as focused before macOS confirms it.
     static let focusSettleTime: TimeInterval = 0.5
+    // How long an app has to say whether its new window can be resized.
+    static let sizeAnswerTime: TimeInterval = 5
     static let maxSubtitleLength = 48
     static let pickerIconSize: CGFloat = 20
     static let pickerShortcutCount = 9

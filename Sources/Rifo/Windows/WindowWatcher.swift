@@ -185,14 +185,11 @@ private final class AppWatch {
         windows = [:]
     }
 
+    // For windows that no longer exist, so there is nothing to unsubscribe from. Trying would
+    // wait on the app, which may be busy quitting, and hold the bar up until it has.
     func drop(_ ids: [WindowID]) {
         for id in ids {
-            guard let window = windows.removeValue(forKey: id) else { continue }
-            if let observer {
-                for name in Self.windowNotifications {
-                    AXObserverRemoveNotification(observer, window.element, name as CFString)
-                }
-            }
+            guard windows.removeValue(forKey: id) != nil else { continue }
             watcher?.report(.gone(id))
         }
     }

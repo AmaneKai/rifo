@@ -98,6 +98,16 @@ enum AX {
         return status != .cannotComplete
     }
 
+    // Nil when the app did not answer.
+    static func isSettable(_ element: AXUIElement, _ attribute: String) -> Bool? {
+        guard !isSilent(element) else { return nil }
+        var settable: DarwinBoolean = false
+        let status = AXUIElementIsAttributeSettable(element, attribute as CFString, &settable)
+        note(status, from: element)
+        guard status != .cannotComplete else { return nil }
+        return status == .success && settable.boolValue
+    }
+
     static func close(_ element: AXUIElement) {
         guard let button = Self.element(element, kAXCloseButtonAttribute) else { return }
         AXUIElementPerformAction(button, kAXPressAction as CFString)
@@ -159,12 +169,8 @@ struct AXWindow {
     var isMinimized: Bool { AX.value(element, kAXMinimizedAttribute) ?? false }
 
     // Fixed-size windows, such as Calculator's, cannot fill a tab and float instead.
-    var isResizable: Bool {
-        var settable: DarwinBoolean = false
-        let status = AXUIElementIsAttributeSettable(
-            element, kAXSizeAttribute as CFString, &settable)
-        return status == .success && settable.boolValue
-    }
+    // Nil when the app did not answer, which says nothing about the window.
+    var isResizable: Bool? { AX.isSettable(element, kAXSizeAttribute) }
 
     var frame: CGRect? {
         guard let origin = AX.point(element, kAXPositionAttribute),

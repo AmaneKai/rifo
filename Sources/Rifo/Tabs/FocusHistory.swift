@@ -26,6 +26,9 @@ struct FocusHistory {
         settle(on: id)
     }
 
+    // Rifo focused a window and macOS has not reported it since.
+    var isUnconfirmed: Bool { request != nil }
+
     // A window rifo focused is still on its way to the front.
     func isSettling(at now: Date) -> Bool {
         request.map { now < $0.until } ?? false

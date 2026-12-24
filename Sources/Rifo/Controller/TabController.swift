@@ -27,6 +27,10 @@ final class TabController: NSObject {
     var fullScreenIDs: Set<WindowID> = []
     // Windows that said their title changed; read in the next refresh that shows them.
     var staleTitles: Set<WindowID> = []
+    // Windows whose app has not said whether they can be resized, and when to stop asking.
+    var undecidedSizes: [WindowID: Date] = [:]
+    // Asks the app; tests stand in for it.
+    var isResizable: (AXWindow) -> Bool? = { $0.isResizable }
     var isMouseDown: () -> Bool = { NSEvent.pressedMouseButtons & 1 != 0 }
     // What macOS says has focus; tests stand in for it.
     var focusedElement: () -> AXUIElement? = AX.focusedWindow
@@ -51,6 +55,8 @@ final class TabController: NSObject {
     var resizeTimeout: DispatchWorkItem?
     // A second look is due at windows just asked to move; see Placement.
     var recheckPending = false
+    // Due when a window rifo focused stops being trusted to have focus.
+    private var focusCheck: DispatchWorkItem?
     private var refreshPending = false
     private var started = false
     private var observers: [NSObjectProtocol] = []
@@ -124,6 +130,7 @@ final class TabController: NSObject {
             onScreen.filter { !fillsTileArea($0.frame) }.map(\.id).filter(isFullScreen))
         // Resize mode's plain letters are not held over a full-screen app, where no bar says so.
         if let focused, fullScreenIDs.contains(focused) { setResizeMode(false) }
+        decideSizes(at: now)
         assignScreens()
         let gone = restore.giveUp(at: now, existing: WindowServer.allIDs)
         for id in gone where !windows.contains(id) { model.forget(id) }
@@ -189,7 +196,21 @@ final class TabController: NSObject {
 
     func focusWindow(_ id: WindowID) {
         windows[id]?.window.focus()
+        trustFocus(on: id)
+    }
+
+    // Reports of another focus are ignored for a moment, such as a click right after a key, and
+    // nothing repeats them. So rifo looks again itself, unless macOS confirmed the focus.
+    func trustFocus(on id: WindowID) {
         focus.requested(id, trustedUntil: Date() + Config.focusSettleTime)
+        focusCheck?.cancel()
+        let check = DispatchWorkItem { [weak self] in
+            guard let self, self.focus.isUnconfirmed else { return }
+            self.refresh()
+        }
+        focusCheck = check
+        let delay = Config.focusSettleTime + Config.refreshDelay
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: check)
     }
 
     // The focused screen's tabs, which the keys act on.
@@ -244,7 +265,7 @@ final class TabController: NSObject {
         }
     }
 
-    private func handle(_ event: WindowWatcher.Event) {
+    func handle(_ event: WindowWatcher.Event) {
         switch event {
         case .appeared(let window, let app):
             Log.debug("window \(window.id) appeared, \(app.bundleIdentifier ?? "unknown app")")
@@ -264,6 +285,10 @@ final class TabController: NSObject {
             pendingMinimize[id] = nil
             pendingUnminimize[id] = nil
             pendingFloatingDisplay[id] = nil
+            undecidedSizes[id] = nil
+            // Now, not in the refresh: that first asks the app in front for its focus, and one
+            // that is quitting may not answer.
+            render()
         case .changed:
             break
         }
@@ -275,9 +300,10 @@ final class TabController: NSObject {
         // A remembered window keeps what it was, floating or not.
         guard !restore.remembers(window.id) else { return restore.found(window.id) }
         let bundleID = app.bundleIdentifier ?? ""
-        Log.debug("window \(window.id) resizable=\(window.isResizable)")
-        let floatsByApp = !bundleID.isEmpty && settings.floatingApps.contains(bundleID)
-        model.adopt(window.id, floats: floatsByApp || !window.isResizable)
+        if !bundleID.isEmpty, settings.floatingApps.contains(bundleID) {
+            return model.adopt(window.id, floats: true)
+        }
+        adoptBySize(window, at: Date())
     }
 
     func render() {

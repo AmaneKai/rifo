@@ -19,7 +19,7 @@ final class TabStrip {
     // Keyed by screen number, which counts NSScreen.screens from 1.
     private var panels: [Int: StripPanel] = [:]
     private var screenSignatures: [ScreenSignature] = []
-    private var latest: [ScreenTabs] = []
+    private(set) var latest: [ScreenTabs] = []
     private var latestMode: String?
     private var latestFullScreen: Set<Int> = []
     private var screenObserver: NSObjectProtocol?
