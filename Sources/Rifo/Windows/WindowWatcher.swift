@@ -121,15 +121,16 @@ final class WindowWatcher {
 
 // One app's observer and the windows it follows.
 private final class AppWatch {
-    private static let maxDelayedScans = 3
+    // With each wait longer than the last, enough for an app that hangs for several seconds.
+    private static let maxDelayedScans = 5
     private static let secondaryNotifications = [
         kAXFocusedWindowChangedNotification,
         kAXApplicationHiddenNotification,
         kAXApplicationShownNotification,
     ]
-    private static let windowNotifications = [
-        kAXUIElementDestroyedNotification, kAXWindowMovedNotification,
-        kAXWindowResizedNotification, kAXTitleChangedNotification,
+    // Asked of each window, besides being told when it closes.
+    private static let changeNotifications = [
+        kAXWindowMovedNotification, kAXWindowResizedNotification, kAXTitleChangedNotification,
         kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification,
     ]
 
@@ -138,6 +139,8 @@ private final class AppWatch {
     private weak var watcher: WindowWatcher?
     private var observer: AXObserver?
     private var windows: [WindowID: AXWindow] = [:]
+    // Windows whose app was too busy for every subscription; each scan tries again.
+    private var partlyFollowed: Set<WindowID> = []
     private var pendingScan: DispatchWorkItem?
     // Asked for by any of the calls folded into the pending scan.
     private var needsPrune = false
@@ -160,8 +163,8 @@ private final class AppWatch {
             AXObserverCreate(app.processIdentifier, Self.callback, &created) == .success,
             let observer = created
         else { return false }
-        let primary = AXObserverAddNotification(
-            observer, element, kAXWindowCreatedNotification as CFString, refcon)
+        let primary = AX.subscribe(
+            observer, to: kAXWindowCreatedNotification, of: element, context: refcon)
         guard primary == .success || primary == .notificationAlreadyRegistered else {
             return false
         }
@@ -183,6 +186,7 @@ private final class AppWatch {
         CFRunLoopSourceInvalidate(AXObserverGetRunLoopSource(observer))
         self.observer = nil
         windows = [:]
+        partlyFollowed = []
     }
 
     // For windows that no longer exist, so there is nothing to unsubscribe from. Trying would
@@ -190,11 +194,17 @@ private final class AppWatch {
     func drop(_ ids: [WindowID]) {
         for id in ids {
             guard windows.removeValue(forKey: id) != nil else { continue }
+            partlyFollowed.remove(id)
             watcher?.report(.gone(id))
         }
     }
 
     func scan() {
+        scanWindows()
+        if AX.isSilent(element) { scheduleDelayedScan() }
+    }
+
+    private func scanWindows() {
         let elements: [AXUIElement] = AX.value(element, kAXWindowsAttribute) ?? []
         elements.forEach { _ = add($0) }
     }
@@ -205,13 +215,13 @@ private final class AppWatch {
 
     // False only when the app did not answer. Other failures are ones a retry would repeat.
     private func subscribeSecondary(_ name: String, on observer: AXObserver) -> Bool {
-        let status = AXObserverAddNotification(observer, element, name as CFString, refcon)
+        let status = AX.subscribe(observer, to: name, of: element, context: refcon)
         if status == .success || status == .notificationUnsupported
             || status == .notificationAlreadyRegistered
         {
             return true
         }
-        Log.debug("AXObserverAddNotification(\(name)) failed for \(app.processIdentifier)")
+        Log.debug("subscribing to \(name) failed for \(app.processIdentifier)")
         return status != .cannotComplete
     }
 
@@ -219,27 +229,38 @@ private final class AppWatch {
     private func add(_ windowElement: AXUIElement) -> Bool {
         guard let observer, let window = AXWindow(windowElement, pid: app.processIdentifier)
         else { return false }
-        if windows[window.id] != nil { return true }
+        if let known = windows[window.id] {
+            return !partlyFollowed.contains(known.id) || follow(known, on: observer)
+        }
         guard window.isStandard else { return false }
         // A window that cannot report being closed would stay a tab forever.
-        let destroyed = AXObserverAddNotification(
-            observer, windowElement, kAXUIElementDestroyedNotification as CFString, refcon)
+        let destroyed = AX.subscribe(
+            observer, to: kAXUIElementDestroyedNotification, of: windowElement, context: refcon)
         guard destroyed == .success || destroyed == .notificationAlreadyRegistered else {
             Log.debug(
-                "AXObserverAddNotification(destroyed) failed (\(destroyed.rawValue)) "
+                "subscribing to destroyed failed (\(destroyed.rawValue)) "
                     + "for \(app.processIdentifier)")
             return destroyed != .cannotComplete
         }
-        for name in Self.windowNotifications.dropFirst() {
-            AXObserverAddNotification(observer, windowElement, name as CFString, refcon)
-        }
+        let isFollowed = follow(window, on: observer)
         windows[window.id] = window
         watcher?.report(.appeared(window, app))
-        return true
+        return isFollowed
     }
 
-    // An app that did not answer is left alone for longer than the delay, so a scan that met
-    // silence is tried again, a few times.
+    // Moves, titles and the like. False when the app did not answer: the window is still a tab,
+    // but would miss those changes for good if a later scan did not ask again.
+    private func follow(_ window: AXWindow, on observer: AXObserver) -> Bool {
+        let isComplete = Self.changeNotifications.allSatisfy { name in
+            AX.subscribe(observer, to: name, of: window.element, context: refcon)
+                != .cannotComplete
+        }
+        if isComplete { partlyFollowed.remove(window.id) } else { partlyFollowed.insert(window.id) }
+        return isComplete
+    }
+
+    // A scan that met silence is tried again, a few times and ever later: each try can hold
+    // rifo up, so an app that hangs for long is asked less and less.
     // `pruning` also drops windows that closed without saying so.
     func scheduleDelayedScan(attempt: Int = 0, pruning: Bool = false) {
         needsPrune = needsPrune || pruning
@@ -247,7 +268,7 @@ private final class AppWatch {
         let item = DispatchWorkItem { [weak self] in
             guard let self, self.observer != nil else { return }
             self.pendingScan = nil
-            self.scan()
+            self.scanWindows()
             if AX.isSilent(self.element), attempt < Self.maxDelayedScans {
                 self.scheduleDelayedScan(attempt: attempt + 1)
             }
@@ -258,7 +279,8 @@ private final class AppWatch {
             self.watcher?.report(.changed)
         }
         pendingScan = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + Config.newWindowDelay, execute: item)
+        let delay = Config.newWindowDelay * Double(attempt + 1)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
     private func handle(_ subject: AXUIElement, _ notification: String) {

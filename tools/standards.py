@@ -1,7 +1,8 @@
-"""Checks the size limits in the coding standards that swift-format does not.
+"""Checks the coding standards that swift-format does not.
 
 - Lines: at most 100 characters (swift-format checks this too, but only for code it formats).
 - Functions: at most 100 lines.
+- Asking other apps: only through AX.swift, which copes with one that does not answer.
 - Nesting: at most 3 levels of braces inside a function body. Closures count, which is
   stricter than the standard asks, so a pass here is a pass there.
 
@@ -18,6 +19,12 @@ MAX_LINE_LENGTH = 100
 MAX_FUNCTION_LINES = 100
 MAX_NESTING = 3
 ROOTS = ("Sources", "Tests")
+# The one file that may ask another app anything, and the calls that do, each of which can wait
+# on that app. Creating elements and setting timeouts stay inside rifo.
+APP_CALLS_FILE = "AX.swift"
+APP_CALL = re.compile(
+    r"\b(AXUIElement(?:Copy|SetAttribute|Perform|IsAttribute|GetAttribute|Post)\w*"
+    r"|AXObserver(?:Add|Remove)Notification\w*)")
 
 # A declaration whose body follows: functions and operators, initialisers, deinitialisers,
 # subscripts and computed properties. `.init(` is a call, not a declaration.
@@ -128,6 +135,18 @@ def measure_body(code: list[str], start: int) -> tuple[int | None, int]:
     return None, 0
 
 
+def app_call_violations(path: pathlib.Path, lines: list[str]) -> list[str]:
+    """Calls that wait on another app without AX.swift's protection against a hung one."""
+    if path.name == APP_CALLS_FILE:
+        return []
+    code = code_only("\n".join(lines))
+    return [
+        f"{path}:{number}: {call[0]} outside {APP_CALLS_FILE}, which guards against hung apps"
+        for number, line in enumerate(code, start=1)
+        for call in APP_CALL.finditer(line)
+    ]
+
+
 def file_violations(path: pathlib.Path) -> list[str]:
     lines = path.read_text(encoding="utf-8").split("\n")
     found = [
@@ -135,7 +154,7 @@ def file_violations(path: pathlib.Path) -> list[str]:
         for number, line in enumerate(lines, start=1)
         if len(line) > MAX_LINE_LENGTH
     ]
-    return found + function_violations(path, lines)
+    return found + function_violations(path, lines) + app_call_violations(path, lines)
 
 
 def check(root: pathlib.Path) -> int:

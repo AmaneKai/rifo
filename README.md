@@ -204,6 +204,9 @@ rifo dump                 # write down what rifo currently believes, to compare 
 tail -f ~/Library/Logs/rifo.log
 ```
 
+An app that keeps rifo waiting is named there as a warning, with what was asked and how long it
+took. That is the first thing to look for when rifo feels slow.
+
 To report a problem: turn on `rifo debug-log`, make it happen, run `rifo dump`, then read the
 end of the log. After a crash, rifo's next start says so, with the stack trace just above it;
 macOS also keeps its own report in Console › Crash Reports. The log names apps, never window

@@ -102,6 +102,8 @@ struct TabControllerTests {
 
     @Test func aWindowThatLeavesTheScreenMidMoveStopsTheRechecks() {
         let controller = TabController()
+        // Not the real mouse, which may well be held down while the tests run.
+        controller.isMouseDown = { false }
         register("a", in: controller)
         controller.displays = [left, right]
         controller.model.syncOrder(with: ["a"], insertingAfter: nil)

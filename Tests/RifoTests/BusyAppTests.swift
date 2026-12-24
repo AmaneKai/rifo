@@ -74,6 +74,16 @@ struct BusyAppTests {
         #expect(window.isResizable == nil)
     }
 
+    @Test func onlyAnswersSlowEnoughToFeelAreReported() {
+        let quick = AX.slowAnswerTime / 2
+        #expect(AX.slowReport("AXTitle", took: quick, .success) == nil)
+        #expect(
+            AX.slowReport("AXTitle", took: 0.12, .success) == "was slow to answer: AXTitle, 120 ms")
+        #expect(
+            AX.slowReport("AXTitle", took: 0.5, .cannotComplete)
+                == "did not answer: AXTitle, 500 ms")
+    }
+
     @Test func aFocusMacOSNeverConfirmsIsGivenUp() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let controller = makeController()

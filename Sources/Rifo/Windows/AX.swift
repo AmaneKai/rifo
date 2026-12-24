@@ -16,6 +16,8 @@ enum AX {
     // timeout and not one for every question about each of its windows. Shorter than
     // Placement.settleTime, so a move asked again is really sent.
     private static let cooldown: TimeInterval = 0.4
+    // Rifo waits for every answer on the main thread, so one slower than this can be felt.
+    static let slowAnswerTime: TimeInterval = 0.05
     // Main thread only, like every call into Accessibility.
     nonisolated(unsafe) private static var silentUntil: [pid_t: Date] = [:]
 
@@ -35,6 +37,45 @@ enum AX {
         silentUntil[pid] = Date() + cooldown
     }
 
+    // Everything asked of an app goes through here, which `./dev check` enforces: an app that
+    // just failed to answer is not asked again yet, and a slow one is named in the log.
+    private static func ask(
+        _ element: AXUIElement, _ question: String, _ call: () -> AXError
+    ) -> AXError {
+        guard !isSilent(element) else { return .cannotComplete }
+        let status = timed(element, question, call)
+        note(status, from: element)
+        return status
+    }
+
+    private static func timed(
+        _ element: AXUIElement, _ question: String, _ call: () -> AXError
+    ) -> AXError {
+        let start = ProcessInfo.processInfo.systemUptime
+        let status = call()
+        let duration = ProcessInfo.processInfo.systemUptime - start
+        if let report = slowReport(question, took: duration, status) {
+            Log.warning("\(appName(of: element)) \(report)")
+        }
+        return status
+    }
+
+    // Nil for an answer quick enough not to matter.
+    static func slowReport(
+        _ question: String, took duration: TimeInterval, _ status: AXError
+    ) -> String? {
+        guard duration >= slowAnswerTime else { return nil }
+        let milliseconds = Int((duration * 1000).rounded())
+        let outcome = status == .cannotComplete ? "did not answer" : "was slow to answer"
+        return "\(outcome): \(question), \(milliseconds) ms"
+    }
+
+    private static func appName(of element: AXUIElement) -> String {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success else { return "unknown app" }
+        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? "pid \(pid)"
+    }
+
     static func configure() {
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout)
     }
@@ -51,7 +92,9 @@ enum AX {
 
     static func windowID(_ element: AXUIElement) -> WindowID? {
         var number: CGWindowID = 0
-        guard axWindowNumber(element, &number) == .success, number != 0 else { return nil }
+        // Timed only: a window that has closed fails here too, which is not its app being silent.
+        let status = timed(element, "window number") { axWindowNumber(element, &number) }
+        guard status == .success, number != 0 else { return nil }
         return String(number)
     }
 
@@ -92,32 +135,46 @@ enum AX {
     // False only when the app did not answer, so a caller can give up on what would follow.
     @discardableResult
     static func set(_ element: AXUIElement, _ attribute: String, to value: CFTypeRef) -> Bool {
-        guard !isSilent(element) else { return false }
-        let status = AXUIElementSetAttributeValue(element, attribute as CFString, value)
-        note(status, from: element)
+        let status = ask(element, "set \(attribute)") {
+            AXUIElementSetAttributeValue(element, attribute as CFString, value)
+        }
         return status != .cannotComplete
     }
 
     // Nil when the app did not answer.
     static func isSettable(_ element: AXUIElement, _ attribute: String) -> Bool? {
-        guard !isSilent(element) else { return nil }
         var settable: DarwinBoolean = false
-        let status = AXUIElementIsAttributeSettable(element, attribute as CFString, &settable)
-        note(status, from: element)
+        let status = ask(element, "can set \(attribute)") {
+            AXUIElementIsAttributeSettable(element, attribute as CFString, &settable)
+        }
         guard status != .cannotComplete else { return nil }
         return status == .success && settable.boolValue
     }
 
     static func close(_ element: AXUIElement) {
         guard let button = Self.element(element, kAXCloseButtonAttribute) else { return }
-        AXUIElementPerformAction(button, kAXPressAction as CFString)
+        perform(button, kAXPressAction)
+    }
+
+    static func perform(_ element: AXUIElement, _ action: String) {
+        _ = ask(element, action) { AXUIElementPerformAction(element, action as CFString) }
+    }
+
+    // `.cannotComplete` when the app did not answer, and only then is it worth another try.
+    static func subscribe(
+        _ observer: AXObserver, to notification: String, of element: AXUIElement,
+        context: UnsafeMutableRawPointer
+    ) -> AXError {
+        ask(element, "subscribe to \(notification)") {
+            AXObserverAddNotification(observer, element, notification as CFString, context)
+        }
     }
 
     private static func raw(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
-        guard !isSilent(element) else { return nil }
         var value: CFTypeRef?
-        let status = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
-        note(status, from: element)
+        let status = ask(element, attribute) {
+            AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+        }
         guard status == .success else { return nil }
         return value
     }
@@ -189,7 +246,7 @@ struct AXWindow {
     }
 
     func raise() {
-        AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+        AX.perform(element, kAXRaiseAction)
     }
 
     func focus() {
